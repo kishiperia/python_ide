@@ -1,3 +1,24 @@
+# 概要
+Linux専用のPython向けTUIエディタです。Textualで画面を構成し、Blackで保存時に整形します。
+他の言語？しらん。
+# インストール
+```shell
+git clone https://github.com/kishiperia/python_ide.git
+bash setup.sh
+```
+# 起動
+```shell
+pe
+```
+```shell
+pe ディレクトリ名
+```
+```shell
+pe ファイル名
+```
+
+### 下のは全部嘘っぱちよ
+<del>
 # PythonIDE
 
 Linux専用のPython向けTUIエディタです。Textualで画面を構成し、Blackで保存時に整形します。
@@ -34,4 +55,5 @@ pyeditor .
 
 ユーザー設定`~/.config/pyeditor/config.toml`を読み込み、プロジェクトの`.pyeditor.toml`で上書きします。詳細は`pyeditor-spec-v1.1.md`を参照してください。
 
-`pyeditor path/to/file.py`を起動時に指定すると、そのファイルの親ディレクトリがプロジェクトになります。ファイルがまだ存在しなくても空のタブで開き、保存時に作成します。親ディレクトリが存在しない場合は起動しません。ツールバーの **Format all** はプロジェクトルートで`black .`を実行します。
+`pyeditor path/to/file.py`を起動時に指定すると、そのファイルの親ディレクトリがプロジェクトになります。ファイルがまだ存在しなくても空のタブで開き、保存時に作成します。親ディレクトリが存在しない場合は起動しません。ツールバーの **Format all** はプロジェクトルートで`black .`を実行します
+<del>
