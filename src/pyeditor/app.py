@@ -35,6 +35,8 @@ from .terminal import TerminalPane
 class PyEditorTextArea(TextArea):
     """TextArea with Python indentation and Tab-to-complete behavior."""
 
+    BINDINGS = [Binding("ctrl+a", "select_all", show=False)]
+
     SPACE_AFTER_KEYWORDS = {
         "as",
         "assert",
