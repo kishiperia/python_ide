@@ -70,6 +70,11 @@ class PyEditorTextArea(TextArea):
             return
         if self._tab_pending:
             self._flush_pending_tab()
+        if event.key == "enter" and self.suggestions:
+            popup = self.app.query_one("#completion-list", OptionList)
+            index = popup.highlighted if popup.has_focus and popup.highlighted is not None else 0
+            if self._accept_suggestion(index, event):
+                return
         if event.key == "enter" and self.auto_indent:
             row, column = self.cursor_location
             line = self.document.get_line(row)
