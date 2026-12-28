@@ -259,7 +259,7 @@ class PyEditor(App):
     #toolbar { height: 1; padding: 0 1; }
     #toolbar Button { height: 1; min-width: 12; margin-right: 1; border: none; padding: 0 1; content-align: center middle; }
     #main { height: 1fr; }
-    #explorer-panel { width: 25; min-width: 18; border: round #40536d; }
+    #explorer-panel { width: 25; min-width: 18; border: round white; }
     #explorer { height: 1fr; border: none; }
     #explorer-panel:focus-within { border: round #8ab4f8; }
     #explorer-nav { height: 3; width: 1fr; }
@@ -271,11 +271,11 @@ class PyEditor(App):
     .file-tab Button { height: 1; min-width: 4; border: none; padding: 0 1; content-align: center middle; }
     .file-tab.-active Button { background: #3b5f87; color: white; }
     #documents { height: 1fr; }
-    TextArea { border: round #40536d; }
+    TextArea { border: round white; }
     TextArea:focus { border: round #8ab4f8; }
     #completion-list { position: absolute; layer: overlay; display: none; width: 42; height: 12; max-height: 12; border: round white; background: $surface; }
     #signature-hint { position: absolute; layer: overlay; display: none; width: auto; height: 3; border: round white; background: $surface; padding: 0 1; }
-    #terminal { height: 30%; min-height: 7; border: round #40536d; }
+    #terminal { height: 30%; min-height: 7; border: round white; }
     #terminal:focus-within { border: round #8ab4f8; }
     #terminal-output { height: 1fr; }
     #terminal-command-line { height: 3; width: 1fr; }
