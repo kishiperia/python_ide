@@ -20,7 +20,6 @@ from textual.widgets import (
     Header,
     Input,
     Label,
-    OptionList,
     Static,
     TextArea,
 )
@@ -252,6 +251,7 @@ class FileTabBar(HorizontalScroll):
 class PyEditor(App):
     """Linux TUI Python editor."""
 
+    ENABLE_COMMAND_PALETTE = False
     TITLE = "PythonIDE"
     CSS = """
     Screen { layout: vertical; background: #000000; }
@@ -282,10 +282,9 @@ class PyEditor(App):
     #terminal-prompt { width: 3; content-align: center middle; }
     #terminal-input { height: 3; width: 1fr; border: none; }
     #path-dialog { width: 70%; height: 9; padding: 1 2; border: round white; background: $surface; }
-    .theme-picker { height: 18; }
-    .theme-picker #theme-options { height: 1fr; }
     #path-dialog Input { margin: 1 0; }
     #path-dialog Horizontal { height: 3; align-horizontal: right; }
+    #path-dialog Horizontal Button { height: 3; min-height: 3; }
     """
 
     BINDINGS = [
@@ -293,7 +292,6 @@ class PyEditor(App):
         Binding("ctrl+s", "save", "整形して保存", show=False),
         ("ctrl+shift+s", "save_as", "名前を付けて保存"),
         ("ctrl+o", "open", "ファイルを開く"),
-        ("ctrl+shift+p", "theme_picker", "テーマを選ぶ"),
         ("ctrl+n", "new_file", "新規ファイル"),
         ("ctrl+w", "close_tab", "タブを閉じる"),
         ("ctrl+tab", "next_tab", "次のタブ"),
@@ -303,14 +301,13 @@ class PyEditor(App):
         ("ctrl+h", "replace_text", "置換"),
         Binding("ctrl+space", "complete", "補完", show=False),
         Binding("f5", "run_file", "実行 / 停止", show=False),
-        Binding("ctrl+grave", "toggle_terminal", "ターミナル切替", key_display="Ctrl+`"),
-        ("ctrl+b", "toggle_explorer", "ファイル一覧切替"),
-        ("ctrl+z", "undo", "元に戻す"),
-        ("ctrl+shift+z", "redo", "やり直す"),
+        Binding("ctrl+z", "undo", "元に戻す", show=False),
+        Binding("ctrl+shift+z", "redo", "やり直す", show=False),
     ]
 
     def __init__(self, root: Path | None = None, files: list[str] | None = None):
         super().__init__()
+        self.theme = "textual-dark"
         self.root = (root or Path.cwd()).resolve()
         self.project_root = self.root
         self.config, self.config_warnings = Config.load(self.root)
@@ -614,9 +611,6 @@ class PyEditor(App):
     def action_toggle_explorer(self) -> None:
         explorer = self.query_one("#explorer-panel")
         explorer.display = not explorer.display
-
-    def action_theme_picker(self) -> None:
-        self.push_screen(ThemePicker())
 
     def _navigate_explorer(self, path: Path) -> None:
         path = path.expanduser().resolve()
@@ -934,75 +928,6 @@ class ReplaceDialog(ModalScreen[tuple[str, str] | None]):
             self.dismiss(None)
 
 
-class ThemePicker(ModalScreen[None]):
-    """Japanese theme selector without Textual's English command palette UI."""
-
-    THEME_LABELS = {
-        "ansi-dark": "ANSI 暗色", "ansi-light": "ANSI 明色",
-        "atom-one-dark": "Atom One 暗色", "atom-one-light": "Atom One 明色",
-        "catppuccin-frappe": "Catppuccin フラッペ", "catppuccin-latte": "Catppuccin ラテ",
-        "catppuccin-macchiato": "Catppuccin マキアート", "catppuccin-mocha": "Catppuccin モカ",
-        "dracula": "ドラキュラ", "flexoki": "フレキソキ", "gruvbox": "グルーヴボックス",
-        "monokai": "モノカイ", "nord": "北欧ブルー", "rose-pine": "ローズパイン",
-        "rose-pine-dawn": "ローズパイン 暁", "rose-pine-moon": "ローズパイン 月",
-        "solarized-dark": "ソラライズド 暗色", "solarized-light": "ソラライズド 明色",
-        "textual-dark": "Textual 暗色", "textual-light": "Textual 明色",
-        "tokyo-night": "東京の夜",
-    }
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.theme_names: list[str] = []
-        self.visible_names: list[str] = []
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="path-dialog", classes="theme-picker"):
-            yield Label("テーマを選択")
-            yield Input(placeholder="テーマを検索", id="theme-search")
-            yield OptionList(id="theme-options")
-            yield Button("閉じる", id="theme-close")
-
-    def on_mount(self) -> None:
-        self.theme_names = sorted(self.app.available_themes)
-        self._refresh_options("")
-        self.query_one("#theme-search", Input).focus()
-
-    def _refresh_options(self, query: str) -> None:
-        lowered = query.casefold()
-        self.visible_names = [
-            name for name in self.theme_names
-            if lowered in name.casefold()
-            or lowered in self.THEME_LABELS.get(name, name).casefold()
-        ]
-        self.query_one("#theme-options", OptionList).set_options(
-            [self.THEME_LABELS.get(name, name) for name in self.visible_names]
-        )
-
-    @on(Input.Changed)
-    def search_changed(self, event: Input.Changed) -> None:
-        if event.input.id == "theme-search":
-            self._refresh_options(event.value)
-
-    @on(Input.Submitted)
-    def search_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id == "theme-search" and self.visible_names:
-            self._select_theme(0)
-
-    @on(OptionList.OptionSelected)
-    def theme_selected(self, event: OptionList.OptionSelected) -> None:
-        self._select_theme(event.option_index)
-
-    @on(Button.Pressed)
-    def close_picker(self, event: Button.Pressed) -> None:
-        if event.button.id == "theme-close":
-            self.dismiss(None)
-
-    def _select_theme(self, index: int) -> None:
-        if 0 <= index < len(self.visible_names):
-            self.app.theme = self.visible_names[index]
-            self.dismiss(None)
-
-
 class ConfirmCloseDialog(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="path-dialog"):
@@ -1026,6 +951,22 @@ class ConfirmExitDialog(ModalScreen[bool]):
             with Horizontal():
                 yield Button("破棄して終了", variant="error", id="exit-confirm")
                 yield Button("キャンセル", id="exit-cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#exit-cancel", Button).focus()
+
+    def on_key(self, event: Key) -> None:
+        if event.key not in {"left", "right", "up", "down"}:
+            return
+        focused = self.focused
+        target_id = (
+            "exit-cancel"
+            if focused and focused.id == "exit-confirm"
+            else "exit-confirm"
+        )
+        self.query_one(f"#{target_id}", Button).focus()
+        event.stop()
+        event.prevent_default()
 
     @on(Button.Pressed)
     def button_pressed(self, event: Button.Pressed) -> None:
