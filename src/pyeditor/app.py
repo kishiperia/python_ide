@@ -159,7 +159,7 @@ class PyEditor(App):
     #documents { height: 1fr; }
     TextArea { border: round white; }
     TextArea:focus { border: round yellow; }
-    #completion-list { position: absolute; layer: overlay; display: none; width: 42; height: 9; max-height: 9; border: round white; background: $surface; }
+    #completion-list { position: absolute; layer: overlay; display: none; width: 42; height: 12; max-height: 12; border: round white; background: $surface; }
     #signature-hint { position: absolute; layer: overlay; display: none; width: auto; height: 3; border: round white; background: $surface; padding: 0 1; }
     #terminal { height: 30%; min-height: 7; border: round white; }
     #terminal:focus-within { border: round yellow; }
@@ -306,15 +306,15 @@ class PyEditor(App):
         editor.suggestions = choices
         popup.clear_options()
         popup.set_options([
-            f"{'Tab+Tab' if index == 0 else f'Tab+{index + 1}':<7}  {choice}"
-            for index, choice in enumerate(choices[:9])
+            f"{('Tab+Tab' if index == 0 else f'Tab+{index + 1}') if index < 9 else '':<7}  {choice}"
+            for index, choice in enumerate(choices[:10])
         ])
         popup.display = bool(choices)
         if choices:
             cursor = editor.cursor_screen_offset
             popup.styles.offset = (
                 max(0, min(cursor.x, self.size.width - 44)),
-                min(max(1, cursor.y + 1), self.size.height - min(len(choices), 9) - 2),
+                min(max(1, cursor.y + 1), self.size.height - min(len(choices), 10) - 2),
             )
 
     def _path_for(self, doc_id: str | None = None) -> Path | None:
