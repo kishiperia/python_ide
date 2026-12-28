@@ -29,3 +29,6 @@ Follow the specification in `pyeditor-spec-v1.1.md`: Linux only, no external LSP
 
 # ドキュメント
 会話の中で発生した仕様の変更点を`pyeditor-spec-v1.1.md`に適宜書き加えること
+
+# ファイルを書き換える段階で
+src/pyeditor/__pycache__を消してください。
