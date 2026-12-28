@@ -611,10 +611,20 @@ class PyEditor(App):
                 check=True,
             )
         except (OSError, subprocess.CalledProcessError) as exc:
-            details = getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
-            self.notify(f"Format allに失敗しました: {details.strip()}", severity="error", timeout=10)
+            details = (
+                getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
+            )
+            self.notify(
+                f"Format allに失敗しました: {details.strip()}",
+                severity="error",
+                timeout=10,
+            )
         else:
-            details = result.stderr.strip() or result.stdout.strip() or "整形対象はありませんでした。"
+            details = (
+                result.stderr.strip()
+                or result.stdout.strip()
+                or "整形対象はありませんでした。"
+            )
             self.notify(f"Format all完了: {details}", timeout=8)
 
     def _format_source(self, source: str, path: Path) -> str:
@@ -803,11 +813,16 @@ class PyEditor(App):
         if choice == "削除":
             protected = {self.root, self.project_root, Path.home(), Path(path.anchor)}
             if path in protected:
-                self.notify("表示中のルート、プロジェクト、ホームは削除できません。", severity="warning")
+                self.notify(
+                    "表示中のルート、プロジェクト、ホームは削除できません。",
+                    severity="warning",
+                )
                 return
             self.push_screen(
                 ConfirmDeleteDialog(path),
-                lambda confirmed: self._delete_explorer_path(path) if confirmed else None,
+                lambda confirmed: (
+                    self._delete_explorer_path(path) if confirmed else None
+                ),
             )
         elif choice == "変更":
             self.push_screen(
@@ -880,10 +895,14 @@ class PyEditor(App):
     def _paste_explorer_path(self, selected: Path) -> None:
         source = self._file_clipboard
         if source is None or not source.exists():
-            self.notify("コピーまたは切り取りした項目がありません。", severity="warning")
+            self.notify(
+                "コピーまたは切り取りした項目がありません。", severity="warning"
+            )
             return
         destination_dir = selected if selected.is_dir() else selected.parent
-        if source.is_dir() and (destination_dir == source or source in destination_dir.parents):
+        if source.is_dir() and (
+            destination_dir == source or source in destination_dir.parents
+        ):
             self.notify("フォルダ自身の中には貼り付けできません。", severity="warning")
             return
         destination = destination_dir / source.name
@@ -927,7 +946,9 @@ class PyEditor(App):
             index += 1
 
     def _refresh_explorer(self) -> None:
-        self.run_worker(self._reload_explorer(), group="explorer-refresh", exclusive=True)
+        self.run_worker(
+            self._reload_explorer(), group="explorer-refresh", exclusive=True
+        )
 
     async def _reload_explorer(self) -> None:
         tree = self.query_one("#explorer", ProjectDirectoryTree)
@@ -1101,7 +1122,7 @@ class PyEditor(App):
             return
         action = "Commit + Push" if push else "Commit"
         self.push_screen(
-            PathDialog(f"{action}理由（コミットメッセージ）"),
+            PathDialog(f"{action} コミットメッセージ"),
             lambda message: self._commit_with_reason(message, push),
         )
 
@@ -1237,5 +1258,7 @@ def main() -> None:
         raise SystemExit(f"プロジェクトディレクトリがありません: {root}")
     for filename in files:
         if not Path(filename).parent.is_dir():
-            raise SystemExit(f"ファイルの親ディレクトリがありません: {Path(filename).parent}")
+            raise SystemExit(
+                f"ファイルの親ディレクトリがありません: {Path(filename).parent}"
+            )
     PyEditor(root=root, files=files).run()
