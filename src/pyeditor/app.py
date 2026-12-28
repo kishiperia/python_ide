@@ -24,6 +24,13 @@ from .terminal import TerminalPane
 class PyEditorTextArea(TextArea):
     """TextArea with Python indentation and Tab-to-complete behavior."""
 
+    SPACE_AFTER_KEYWORDS = {
+        "as", "assert", "async", "await", "break", "class", "continue", "def",
+        "del", "elif", "else", "except", "finally", "for", "from", "if",
+        "import", "in", "is", "lambda", "not", "or", "pass", "raise", "return",
+        "try", "while", "with", "yield",
+    }
+
     def __init__(self, *args, auto_indent: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
         self.auto_indent = auto_indent
@@ -32,6 +39,15 @@ class PyEditorTextArea(TextArea):
         self._tab_timer: Timer | None = None
 
     async def _on_key(self, event: Key) -> None:
+        if event.key == "space":
+            row, column = self.cursor_location
+            line = self.document.get_line(row)
+            before = line[:column]
+            if re.fullmatch(r"\s*from\s+[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", before):
+                event.stop()
+                event.prevent_default()
+                self.insert(" import ")
+                return
         if self._tab_pending and event.key in ("tab", *tuple(str(n) for n in range(2, 10))):
             self._cancel_pending_tab()
             index = 0 if event.key == "tab" else int(event.key) - 1
@@ -100,9 +116,12 @@ class PyEditorTextArea(TextArea):
             prefix = match.group(0) if match else ""
             candidate = self.suggestions[index]
             if prefix and candidate.startswith(prefix):
+                suffix = " " if candidate in self.SPACE_AFTER_KEYWORDS else ""
+                if column < len(line) and line[column].isspace():
+                    suffix = ""
                 event.stop()
                 event.prevent_default()
-                self.replace(candidate, (row, column - len(prefix)), (row, column))
+                self.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
                 return True
         return False
 
@@ -555,7 +574,8 @@ class PyEditor(App):
             prefix = match.group(0) if match else ""
             candidate = editor.suggestions[0]
             if prefix and candidate.startswith(prefix):
-                editor.replace(candidate, (row, column - len(prefix)), (row, column))
+                suffix = " " if candidate in PyEditorTextArea.SPACE_AFTER_KEYWORDS else ""
+                editor.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
             return
         row, column = editor.cursor_location
         line = editor.document.get_line(row)
@@ -581,7 +601,8 @@ class PyEditor(App):
         match = re.search(r"[A-Za-z_]\w*$", line[:column])
         prefix = match.group(0) if match else ""
         if prefix and candidate.startswith(prefix):
-            editor.replace(candidate, (row, column - len(prefix)), (row, column))
+            suffix = " " if candidate in PyEditorTextArea.SPACE_AFTER_KEYWORDS else ""
+            editor.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
             editor.focus()
 
     @on(Button.Pressed)
