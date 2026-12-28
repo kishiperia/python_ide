@@ -20,6 +20,7 @@ from textual.widgets import (
     Header,
     Input,
     Label,
+    OptionList,
     Static,
     TextArea,
 )
