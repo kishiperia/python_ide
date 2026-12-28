@@ -29,3 +29,5 @@ pyeditor .
 ## 設定
 
 ユーザー設定`~/.config/pyeditor/config.toml`を読み込み、プロジェクトの`.pyeditor.toml`で上書きします。詳細は`pyeditor-spec-v1.1.md`を参照してください。
+
+`pyeditor path/to/file.py`を起動時に指定すると、そのファイルの親ディレクトリがプロジェクトになります。ファイルがまだ存在しなくても空のタブで開き、保存時に作成します。親ディレクトリが存在しない場合は起動しません。ツールバーの **Format all** はプロジェクトルートで`black .`を実行します。

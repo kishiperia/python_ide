@@ -314,6 +314,7 @@ class PyEditor(App):
         yield Header()
         with Horizontal(id="toolbar"):
             yield Button("Save", id="menu-save", tooltip="Blackで整形して保存")
+            yield Button("Format all", id="menu-format-all", tooltip="black .を実行")
             yield Button("Run", id="menu-run", variant="primary")
             yield Button("Explorer", id="menu-explorer")
             yield Button("Console", id="menu-terminal")
@@ -461,6 +462,10 @@ class PyEditor(App):
                 return
         try:
             content = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            self._create_document(path, "")
+            self.notify(f"新規ファイルとして開きました: {path}")
+            return
         except (OSError, UnicodeError) as exc:
             self.notify(f"開けませんでした {path}: {exc}", severity="error")
             return
@@ -502,6 +507,23 @@ class PyEditor(App):
         source = self._editor(doc_id).text
         formatted = self._format_source(source, path)
         self._write_document(doc_id, path, formatted)
+
+    def action_format_all(self) -> None:
+        try:
+            result = subprocess.run(
+                [sys.executable, "-m", "black", "."],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=True,
+            )
+        except (OSError, subprocess.CalledProcessError) as exc:
+            details = getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
+            self.notify(f"Format allに失敗しました: {details.strip()}", severity="error", timeout=10)
+        else:
+            details = result.stderr.strip() or result.stdout.strip() or "整形対象はありませんでした。"
+            self.notify(f"Format all完了: {details}", timeout=8)
 
     def _format_source(self, source: str, path: Path) -> str:
         formatted = source
@@ -773,6 +795,8 @@ class PyEditor(App):
     def toolbar_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "menu-save":
             self.action_save()
+        elif event.button.id == "menu-format-all":
+            self.action_format_all()
         elif event.button.id and event.button.id.startswith("open-doc-"):
             doc_id = event.button.id.removeprefix("open-")
             self._tabs().set_active(doc_id)
@@ -945,10 +969,18 @@ def main() -> None:
     if arguments and arguments[0].is_dir():
         root = arguments[0]
         files = [str(path) for path in arguments[1:]]
+    elif arguments and not arguments[0].exists() and not arguments[0].suffix:
+        root = arguments[0]
+        files = []
     elif arguments:
         root = arguments[0].parent
         files = [str(path) for path in arguments]
     else:
         root = launch_dir
         files = []
+    if not root.is_dir():
+        raise SystemExit(f"プロジェクトディレクトリがありません: {root}")
+    for filename in files:
+        if not Path(filename).parent.is_dir():
+            raise SystemExit(f"ファイルの親ディレクトリがありません: {Path(filename).parent}")
     PyEditor(root=root, files=files).run()
