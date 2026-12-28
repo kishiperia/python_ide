@@ -31,8 +31,11 @@ class ShellInput(Input):
             event.stop()
             event.prevent_default()
             self.terminal.history_index = max(
-                0, min(len(self.terminal.command_history),
-                       self.terminal.history_index + (-1 if event.key == "up" else 1))
+                0,
+                min(
+                    len(self.terminal.command_history),
+                    self.terminal.history_index + (-1 if event.key == "up" else 1),
+                ),
             )
             if self.terminal.history_index == len(self.terminal.command_history):
                 self.value = ""
@@ -57,7 +60,9 @@ class ShellInput(Input):
 class TerminalPane(Vertical):
     """A lightweight PTY console; interactive shell and run jobs are distinct."""
 
-    def __init__(self, root: Path, shell: str = "", interpreter: str = "python3", **kwargs):
+    def __init__(
+        self, root: Path, shell: str = "", interpreter: str = "python3", **kwargs
+    ):
         super().__init__(**kwargs)
         self.root = root
         self.shell = shell or os.environ.get("SHELL", "/bin/bash")
@@ -74,7 +79,9 @@ class TerminalPane(Vertical):
         yield RichLog(id="terminal-output", wrap=True, markup=False, highlight=False)
         with Horizontal(id="terminal-command-line"):
             yield Static("❯", id="terminal-prompt")
-            yield ShellInput(self, placeholder="コマンドを入力してEnter", id="terminal-input")
+            yield ShellInput(
+                self, placeholder="コマンドを入力してEnter", id="terminal-input"
+            )
 
     @property
     def is_running(self) -> bool:
@@ -99,8 +106,13 @@ class TerminalPane(Vertical):
         try:
             master, slave = pty.openpty()
             self.shell_process = subprocess.Popen(
-                [self.shell, "-i"], stdin=slave, stdout=slave, stderr=slave,
-                cwd=self.root, start_new_session=True, close_fds=True,
+                [self.shell, "-i"],
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                cwd=self.root,
+                start_new_session=True,
+                close_fds=True,
                 env={**os.environ, "PS1": "", "PROMPT": ""},
             )
             os.close(slave)
@@ -144,7 +156,9 @@ class TerminalPane(Vertical):
         try:
             # PTY output arrives in arbitrary chunks. Redraw the accumulated
             # stream so a prompt and its following text remain on one line.
-            clean = re.sub(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", text)
+            clean = re.sub(
+                r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))", "", text
+            )
             clean = clean.replace("\r\n", "\n").replace("\r", "\n")
             self.output_buffer = (self.output_buffer + clean)[-20000:]
             output = self.query_one("#terminal-output", RichLog)
@@ -177,7 +191,9 @@ class TerminalPane(Vertical):
         event.input.focus()
 
     def on_resize(self, event: Resize) -> None:
-        self.set_terminal_size(max(1, event.size.width - 2), max(1, event.size.height - 3))
+        self.set_terminal_size(
+            max(1, event.size.width - 2), max(1, event.size.height - 3)
+        )
 
     def run_file(self, path: Path) -> None:
         if self.run_process and self.run_process.poll() is None:
@@ -185,9 +201,14 @@ class TerminalPane(Vertical):
         cwd = path.parent if path.is_absolute() else self.root
         try:
             self.run_process = subprocess.Popen(
-                [self.interpreter, "-u", str(path.resolve())], cwd=cwd,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                encoding="utf-8", errors="replace", start_new_session=True,
+                [self.interpreter, "-u", str(path.resolve())],
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                start_new_session=True,
             )
         except OSError as exc:
             self.write_output(f"ファイルを実行できません: {exc}\n")
@@ -207,7 +228,9 @@ class TerminalPane(Vertical):
             self.write_output(f"\n[process exited: {code}]\n")
 
         self.write_output(f"\n❯ {shlex.join([self.interpreter, '-u', str(path)])}\n")
-        self.run_worker = self.app.run_worker(collect(), name="python-run", exclusive=True)
+        self.run_worker = self.app.run_worker(
+            collect(), name="python-run", exclusive=True
+        )
 
     def stop_run(self) -> None:
         if self.run_process and self.run_process.poll() is None:
@@ -230,7 +253,12 @@ class TerminalPane(Vertical):
             import fcntl
             import struct
             import termios
-            fcntl.ioctl(self.master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+
+            fcntl.ioctl(
+                self.master_fd,
+                termios.TIOCSWINSZ,
+                struct.pack("HHHH", rows, columns, 0, 0),
+            )
             if self.shell_process and self.shell_process.poll() is None:
                 os.killpg(self.shell_process.pid, signal.SIGWINCH)
         except OSError:

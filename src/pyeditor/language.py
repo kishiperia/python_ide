@@ -37,7 +37,10 @@ def symbols(source: str) -> list[str]:
 
 
 def completions(source: str, prefix: str = "") -> list[str]:
-    import_context = re.search(r"(?m)^\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+([A-Za-z_]\w*)?$", source)
+    import_context = re.search(
+        r"(?m)^\s*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+([A-Za-z_]\w*)?$",
+        source,
+    )
     if import_context:
         module_name = import_context.group(1)
         names: set[str] = set()
@@ -62,15 +65,19 @@ def completions(source: str, prefix: str = "") -> list[str]:
             return []
     # Names already present in the buffer are discovered as symbols too; omit
     # the typed prefix itself so it doesn't prevent a unique completion.
-    return sorted(name for name in names if name.startswith(prefix) and len(name) > len(prefix))
+    return sorted(
+        name for name in names if name.startswith(prefix) and len(name) > len(prefix)
+    )
 
 
 def signature_hint(source_before_cursor: str) -> str | None:
     """Return a lightweight signature hint for the innermost open call."""
-    match = re.search(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(([^()]*)$", source_before_cursor)
+    match = re.search(
+        r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(([^()]*)$", source_before_cursor
+    )
     if not match:
         return None
-    if re.search(r"(?:async\s+)?def\s+$", source_before_cursor[:match.start()]):
+    if re.search(r"(?:async\s+)?def\s+$", source_before_cursor[: match.start()]):
         return None
     full_name, arguments = match.groups()
     name = full_name.rsplit(".", 1)[-1]
@@ -82,11 +89,12 @@ def signature_hint(source_before_cursor: str) -> str | None:
         except (TypeError, ValueError):
             pass
     if signature is None:
-        function = re.search(rf"(?:async\s+)?def\s+{re.escape(name)}\s*\(([^)]*)\)", source_before_cursor)
+        function = re.search(
+            rf"(?:async\s+)?def\s+{re.escape(name)}\s*\(([^)]*)\)", source_before_cursor
+        )
         if function:
             signature = f"({function.group(1)})"
     if signature is None:
         return None
     argument_index = arguments.count(",") + 1
     return f"{full_name}{signature}  • 引数 {argument_index}"
-
