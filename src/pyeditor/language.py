@@ -9,14 +9,38 @@ import inspect
 import keyword
 import pkgutil
 import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SyntaxIssue:
+    """A syntax error range in one-based source coordinates."""
+
+    line: int
+    column: int
+    end_line: int
+    end_column: int
+    message: str
+
+
+def diagnose_source(source: str, filename: str = "<buffer>") -> list[SyntaxIssue]:
+    """Return the current Python syntax error, if the source does not compile."""
+    try:
+        compile(source, filename, "exec")
+    except SyntaxError as exc:
+        line = max(1, exc.lineno or 1)
+        column = max(1, exc.offset or 1)
+        end_line = max(line, exc.end_lineno or line)
+        end_column = max(column + 1, exc.end_offset or column + 1)
+        return [SyntaxIssue(line, column, end_line, end_column, exc.msg)]
+    return []
 
 
 def check_source(source: str, filename: str = "<buffer>") -> list[str]:
-    try:
-        compile(source, filename, "exec")
-        return []
-    except SyntaxError as exc:
-        return [f"Line {exc.lineno or '?'}: {exc.msg}"]
+    return [
+        f"Line {issue.line}: {issue.message}"
+        for issue in diagnose_source(source, filename)
+    ]
 
 
 def symbols(source: str) -> list[str]:

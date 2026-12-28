@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from rich.segment import Segment
+from rich.style import Style
 from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -28,7 +30,13 @@ from textual.widgets import (
 from textual.timer import Timer
 
 from .config import Config
-from .language import check_source, completions, signature_hint
+from .language import (
+    SyntaxIssue,
+    check_source,
+    completions,
+    diagnose_source,
+    signature_hint,
+)
 from .terminal import TerminalPane
 
 
@@ -75,6 +83,69 @@ class PyEditorTextArea(TextArea):
         self.suggestions: list[str] = []
         self._tab_pending = False
         self._tab_timer: Timer | None = None
+        self.syntax_issues: list[SyntaxIssue] = []
+
+    def _render_line(self, y: int):
+        strip = super()._render_line(y)
+        if not self.syntax_issues:
+            return strip
+        absolute_y = self.scroll_offset.y + y
+        if absolute_y >= self.wrapped_document.height:
+            return strip
+        line_info = self.wrapped_document._offset_to_line_info[absolute_y]
+        if line_info is None:
+            return strip
+        line_index, _ = line_info
+        issue = next(
+            (
+                item
+                for item in self.syntax_issues
+                if item.line - 1 <= line_index <= item.end_line - 1
+            ),
+            None,
+        )
+        if issue is None:
+            return strip
+
+        from textual._cells import cell_len
+
+        source_line = self.get_line(line_index).plain
+        start_column = issue.column - 1 if line_index == issue.line - 1 else 0
+        end_column = (
+            issue.end_column - 1
+            if line_index == issue.end_line - 1
+            else len(source_line)
+        )
+        start_column = min(max(0, start_column), len(source_line))
+        end_column = min(max(start_column + 1, end_column), len(source_line))
+        start_cell = cell_len(source_line[:start_column].expandtabs(self.indent_width))
+        end_cell = cell_len(source_line[:end_column].expandtabs(self.indent_width))
+        start_cell += self.gutter_width - self.scroll_offset.x
+        end_cell += self.gutter_width - self.scroll_offset.x
+        start_cell = max(0, min(start_cell, strip.cell_length))
+        end_cell = max(start_cell + 1, min(end_cell, strip.cell_length))
+        if start_cell >= strip.cell_length:
+            return strip
+
+        cuts = [start_cell, end_cell]
+        if end_cell < strip.cell_length:
+            cuts.append(strip.cell_length)
+        sections = list(Segment.divide(strip._segments, cuts))
+        error_style = Style(color="#ff5c5c")
+        # SGR 4:3 requests a curly underline in terminals that support it.
+        error_style._ansi = "4:3;38;2;255;92;92"
+        underlined = [
+            (
+                Segment(segment.text, error_style, segment.control)
+                if not segment.control
+                else segment
+            )
+            for segment in sections[1]
+        ]
+        segments = [*sections[0], *underlined]
+        if len(sections) > 2:
+            segments.extend(sections[2])
+        return type(strip)(segments, cell_length=strip.cell_length)
 
     async def _on_key(self, event: Key) -> None:
         if event.key == "space":
@@ -339,7 +410,7 @@ class PyEditor(App):
     Screen { layout: vertical; background: #000000; }
     Button:focus { background: #3b5f87; border: none; }
     #toolbar { height: 1; padding: 0 1; }
-    #toolbar Button { height: 1; min-width: 12; margin-right: 1; border: none; padding: 0 1; content-align: center middle; }
+    #toolbar Button { height: 1; min-width: 1; margin-right: 1; border: none; padding: 0 1; content-align: center middle; }
     #main { height: 1fr; }
     #explorer-panel { width: 25; min-width: 18; border: round white; }
     #explorer { height: 1fr; border: none; }
@@ -360,6 +431,9 @@ class PyEditor(App):
     #signature-hint { position: absolute; layer: overlay; display: none; width: auto; height: 3; border: round white; background: $surface; padding: 0 1; }
     #terminal { height: 30%; min-height: 7; border: round white; }
     #terminal:focus-within { border: double #b8dcff; }
+    #error-view { height: 30%; min-height: 7; border: round white; }
+    #error-view:focus-within { border: double #b8dcff; }
+    #error-list { height: 1fr; border: none; }
     #terminal-output { height: 1fr; }
     #terminal-command-line { height: 3; width: 1fr; }
     #terminal-prompt { width: 3; content-align: center middle; }
@@ -387,6 +461,7 @@ class PyEditor(App):
         ("ctrl+h", "replace_text", "置換"),
         Binding("ctrl+space", "complete", "補完", show=False),
         Binding("f5", "run_file", "実行 / 停止", show=False),
+        Binding("f6", "toggle_errors", "エラー表示", show=False),
         Binding("ctrl+z", "undo", "元に戻す", show=False),
         Binding("ctrl+shift+z", "redo", "やり直す", show=False),
     ]
@@ -399,6 +474,7 @@ class PyEditor(App):
         self.config, self.config_warnings = Config.load(self.root)
         self.initial_files = files or []
         self.documents: dict[str, tuple[Path | None, str]] = {}
+        self.diagnostics: dict[str, list[SyntaxIssue]] = {}
         self.next_document = 1
         self._explorer_target: Path | None = None
         self._file_clipboard: Path | None = None
@@ -412,6 +488,7 @@ class PyEditor(App):
             yield Button("Run", id="menu-run", variant="primary")
             yield Button("Explorer", id="menu-explorer")
             yield Button("Console", id="menu-terminal")
+            yield Button("Errors", id="menu-errors")
             yield Button("Commit", id="menu-git-commit")
             yield Button("Commit + Push", id="menu-git-push")
         with Horizontal(id="main"):
@@ -431,6 +508,9 @@ class PyEditor(App):
                 yield TerminalPane(
                     self.root, self.config.shell, self.config.interpreter, id="terminal"
                 )
+                with Vertical(id="error-view"):
+                    yield Label("構文エラー")
+                    yield OptionList(id="error-list")
         yield OptionList(id="completion-list")
         yield Static(id="signature-hint")
         yield Footer()
@@ -440,6 +520,7 @@ class PyEditor(App):
             self.query_one("#explorer").display = False
         if not self.config.show_terminal:
             self.query_one("#terminal").display = False
+        self.query_one("#error-view").display = False
         self._create_document(None, "", "新規ファイル")
         for warning in self.config_warnings:
             self.notify(warning, title="設定", severity="warning", timeout=8)
@@ -467,6 +548,7 @@ class PyEditor(App):
         self.next_document += 1
         label = title or (path.name if path else "新規ファイル")
         self.documents[doc_id] = (path, content)
+        self.diagnostics[doc_id] = diagnose_source(content, str(path or "<buffer>"))
         editor = PyEditorTextArea(
             content,
             language="python",
@@ -477,9 +559,11 @@ class PyEditor(App):
         )
         editor.indent_width = max(1, self.config.tab_size)
         editor.indent_type = "spaces" if self.config.insert_spaces else "tabs"
+        editor.syntax_issues = self.diagnostics[doc_id]
         self._switcher().mount(editor)
         self._tabs().add_file(doc_id, label)
         self._switcher().current = doc_id
+        self._refresh_error_view()
         editor.focus()
         return doc_id
 
@@ -496,8 +580,44 @@ class PyEditor(App):
             self._tabs().set_label(doc_id, label)
         except Exception:
             pass
+        self.diagnostics[doc_id] = diagnose_source(
+            event.text_area.text, str(path or "<buffer>")
+        )
+        if isinstance(event.text_area, PyEditorTextArea):
+            event.text_area.syntax_issues = self.diagnostics[doc_id]
+            event.text_area._line_cache.clear()
+            event.text_area.refresh()
         if doc_id == self._active_id():
+            self._refresh_error_view()
             self._update_completions(event.text_area)
+
+    def _refresh_error_view(self) -> None:
+        if not self.is_mounted:
+            return
+        issues = self.diagnostics.get(self._active_id(), [])
+        error_list = self.query_one("#error-list", OptionList)
+        error_list.set_options(
+            [f"L{issue.line}: {issue.message}" for issue in issues]
+            or ["構文エラーはありません"]
+        )
+
+    def _activate_document(self, doc_id: str) -> None:
+        self._tabs().set_active(doc_id)
+        self._switcher().current = doc_id
+        self._refresh_error_view()
+
+    @on(OptionList.OptionSelected)
+    def error_selected(self, event: OptionList.OptionSelected) -> None:
+        if event.option_list.id != "error-list":
+            return
+        issues = self.diagnostics.get(self._active_id(), [])
+        if event.option_index >= len(issues):
+            return
+        issue = issues[event.option_index]
+        editor = self._editor()
+        editor.move_cursor((issue.line - 1, issue.column - 1))
+        editor.scroll_cursor_visible()
+        editor.focus()
 
     def _update_completions(self, editor: TextArea) -> None:
         popup = self.query_one("#completion-list", OptionList)
@@ -551,8 +671,7 @@ class PyEditor(App):
         path = path.resolve()
         for doc_id, (existing, _) in self.documents.items():
             if existing and existing.resolve() == path:
-                self._tabs().set_active(doc_id)
-                self._switcher().current = doc_id
+                self._activate_document(doc_id)
                 return
         try:
             content = path.read_text(encoding="utf-8")
@@ -701,11 +820,25 @@ class PyEditor(App):
             return
         self.action_save()
         terminal.display = True
+        self.query_one("#error-view").display = False
         terminal.run_file(path)
 
     def action_toggle_terminal(self) -> None:
         terminal = self.query_one(TerminalPane)
-        terminal.display = not terminal.display
+        if terminal.display:
+            terminal.display = False
+        else:
+            terminal.display = True
+            self.query_one("#error-view").display = False
+
+    def action_toggle_errors(self) -> None:
+        error_view = self.query_one("#error-view")
+        if error_view.display:
+            error_view.display = False
+        else:
+            error_view.display = True
+            self.query_one(TerminalPane).display = False
+            self.query_one("#error-list", OptionList).focus()
 
     def action_toggle_explorer(self) -> None:
         explorer = self.query_one("#explorer-panel")
@@ -754,8 +887,7 @@ class PyEditor(App):
             return
         index = ids.index(self._active_id()) if self._active_id() in ids else 0
         target = ids[(index + delta) % len(ids)]
-        self._tabs().set_active(target)
-        self._switcher().current = target
+        self._activate_document(target)
 
     def action_close_tab(self) -> None:
         doc_id = self._active_id()
@@ -799,6 +931,8 @@ class PyEditor(App):
         self._switcher().remove_children([self._editor(doc_id)])
         self._tabs().remove_file(doc_id)
         self.documents.pop(doc_id, None)
+        self.diagnostics.pop(doc_id, None)
+        self._refresh_error_view()
 
     @on(DirectoryTree.FileSelected)
     def file_selected(self, event: DirectoryTree.FileSelected) -> None:
@@ -1061,18 +1195,18 @@ class PyEditor(App):
             self.action_format_all()
         elif event.button.id and event.button.id.startswith("open-doc-"):
             doc_id = event.button.id.removeprefix("open-")
-            self._tabs().set_active(doc_id)
-            self._switcher().current = doc_id
+            self._activate_document(doc_id)
             self._editor(doc_id).focus()
         elif event.button.id and event.button.id.startswith("close-doc-"):
             doc_id = event.button.id.removeprefix("close-")
-            self._tabs().set_active(doc_id)
-            self._switcher().current = doc_id
+            self._activate_document(doc_id)
             self.action_close_tab()
         elif event.button.id == "menu-run":
             self.action_run_file()
         elif event.button.id == "menu-terminal":
             self.action_toggle_terminal()
+        elif event.button.id == "menu-errors":
+            self.action_toggle_errors()
         elif event.button.id == "menu-explorer":
             self.action_toggle_explorer()
         elif event.button.id == "menu-git-commit":
