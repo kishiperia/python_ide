@@ -249,13 +249,14 @@ class PyEditor(App):
 
     TITLE = "PythonIDE"
     CSS = """
-    Screen { layout: vertical; }
+    Screen { layout: vertical; background: #000000; }
+    Button:focus { background: #3b5f87; border: round #3b5f87; }
     #toolbar { height: 3; padding: 0 1; }
     #toolbar Button { height: 3; min-width: 12; margin-right: 1; }
     #main { height: 1fr; }
-    #explorer-panel { width: 25; min-width: 18; border: round white; }
+    #explorer-panel { width: 25; min-width: 18; border: round #3b5f87; }
     #explorer { height: 1fr; border: none; }
-    #explorer-panel:focus-within { border: round yellow; }
+    #explorer-panel:focus-within { border: round #3b5f87; }
     #explorer-nav { height: 3; width: 1fr; }
     #explorer-nav Button { width: 1fr; min-width: 1; margin: 0; padding: 0; }
     #workspace { width: 1fr; }
@@ -263,14 +264,14 @@ class PyEditor(App):
     #tab-strip { height: 3; width: 1fr; }
     .file-tab { width: auto; height: 3; margin-right: 1; }
     .file-tab Button { height: 3; min-width: 4; }
-    .file-tab.-active Button { background: $accent; }
+    .file-tab.-active Button { background: #3b5f87; color: white; }
     #documents { height: 1fr; }
     TextArea { border: round white; }
-    TextArea:focus { border: round yellow; }
+    TextArea:focus { border: round #3b5f87; }
     #completion-list { position: absolute; layer: overlay; display: none; width: 42; height: 12; max-height: 12; border: round white; background: $surface; }
     #signature-hint { position: absolute; layer: overlay; display: none; width: auto; height: 3; border: round white; background: $surface; padding: 0 1; }
     #terminal { height: 30%; min-height: 7; border: round white; }
-    #terminal:focus-within { border: round yellow; }
+    #terminal:focus-within { border: round #3b5f87; }
     #terminal-output { height: 1fr; }
     #terminal-command-line { height: 3; width: 1fr; }
     #terminal-prompt { width: 3; content-align: center middle; }
