@@ -237,7 +237,7 @@ class PyEditor(App):
     """
 
     BINDINGS = [
-        Binding("ctrl+q", "force_quit", "確認せず終了", priority=True),
+        Binding("ctrl+q", "exit_app", "終了", priority=True),
         ("ctrl+s", "save", "整形して保存"), ("ctrl+shift+s", "save_as", "名前を付けて保存"),
         ("ctrl+o", "open", "ファイルを開く"), ("ctrl+n", "new_file", "新規ファイル"),
         ("ctrl+w", "close_tab", "タブを閉じる"), ("ctrl+tab", "next_tab", "次のタブ"),
@@ -413,9 +413,6 @@ class PyEditor(App):
             self.push_screen(ConfirmExitDialog(), self._exit_choice)
         else:
             self.exit()
-
-    def action_force_quit(self) -> None:
-        self.exit()
 
     def _exit_choice(self, should_exit: bool | None) -> None:
         if should_exit:

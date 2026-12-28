@@ -187,7 +187,7 @@ python -u /absolute/path/to/file.py
   Ctrl+O           ファイルを開く
   Ctrl+N           新規ファイル
   Ctrl+W           タブを閉じる
-  Ctrl+Q           未保存確認なしでアプリ終了
+  Ctrl+Q           アプリ終了（未保存時は確認）
   Ctrl+X           エディタ内の切り取り
   Ctrl+Tab         次のタブ
   Ctrl+Shift+Tab   前のタブ
