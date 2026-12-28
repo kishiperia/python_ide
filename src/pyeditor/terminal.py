@@ -219,13 +219,18 @@ class TerminalPane(Vertical):
         async def collect() -> None:
             if process.stdout is None:
                 return
+            captured_output: list[str] = []
             while True:
                 line = await asyncio.to_thread(process.stdout.readline)
                 if not line:
                     break
+                captured_output.append(line)
                 self.write_output(line.rstrip("\n"))
             code = await asyncio.to_thread(process.wait)
             self.write_output(f"\n[process exited: {code}]\n")
+            callback = getattr(self.app, "python_run_finished", None)
+            if callback is not None:
+                callback(path, code, "".join(captured_output))
 
         self.write_output(f"\n❯ {shlex.join([self.interpreter, '-u', str(path)])}\n")
         self.run_worker = self.app.run_worker(

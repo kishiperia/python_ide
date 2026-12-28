@@ -31,13 +31,20 @@ from textual.timer import Timer
 
 from .config import Config
 from .language import (
-    SyntaxIssue,
+    Diagnostic,
     check_source,
     completions,
     diagnose_source,
     signature_hint,
 )
 from .terminal import TerminalPane
+
+
+def _same_path(candidate: str, expected: Path) -> bool:
+    try:
+        return Path(candidate).resolve() == expected
+    except (OSError, RuntimeError):
+        return False
 
 
 class PyEditorTextArea(TextArea):
@@ -83,7 +90,7 @@ class PyEditorTextArea(TextArea):
         self.suggestions: list[str] = []
         self._tab_pending = False
         self._tab_timer: Timer | None = None
-        self.syntax_issues: list[SyntaxIssue] = []
+        self.syntax_issues: list[Diagnostic] = []
 
     def _render_line(self, y: int):
         strip = super()._render_line(y)
@@ -96,39 +103,43 @@ class PyEditorTextArea(TextArea):
         if line_info is None:
             return strip
         line_index, _ = line_info
-        issue = next(
-            (
-                item
-                for item in self.syntax_issues
-                if item.line - 1 <= line_index <= item.end_line - 1
-            ),
-            None,
-        )
-        if issue is None:
+        issues = [
+            item
+            for item in self.syntax_issues
+            if item.line - 1 <= line_index <= item.end_line - 1
+        ]
+        if not issues:
             return strip
 
         from textual._cells import cell_len
 
         source_line = self.get_line(line_index).plain
-        start_column = issue.column - 1 if line_index == issue.line - 1 else 0
-        end_column = (
-            issue.end_column - 1
-            if line_index == issue.end_line - 1
-            else len(source_line)
-        )
-        start_column = min(max(0, start_column), len(source_line))
-        end_column = min(max(start_column + 1, end_column), len(source_line))
-        start_cell = cell_len(source_line[:start_column].expandtabs(self.indent_width))
-        end_cell = cell_len(source_line[:end_column].expandtabs(self.indent_width))
-        start_cell += self.gutter_width - self.scroll_offset.x
-        end_cell += self.gutter_width - self.scroll_offset.x
-        start_cell = max(0, min(start_cell, strip.cell_length))
-        end_cell = max(start_cell + 1, min(end_cell, strip.cell_length))
+        for issue in issues:
+            start_column = issue.column - 1 if line_index == issue.line - 1 else 0
+            end_column = (
+                issue.end_column - 1
+                if line_index == issue.end_line - 1
+                else len(source_line)
+            )
+            start_column = min(max(0, start_column), len(source_line))
+            end_column = min(max(start_column + 1, end_column), len(source_line))
+            start_cell = cell_len(
+                source_line[:start_column].expandtabs(self.indent_width)
+            )
+            end_cell = cell_len(source_line[:end_column].expandtabs(self.indent_width))
+            start_cell += self.gutter_width - self.scroll_offset.x
+            end_cell += self.gutter_width - self.scroll_offset.x
+            start_cell = max(0, min(start_cell, strip.cell_length))
+            end_cell = max(start_cell + 1, min(end_cell, strip.cell_length))
+            strip = self._underline_range(strip, start_cell, end_cell)
+        return strip
+
+    @staticmethod
+    def _underline_range(strip, start_cell: int, end_cell: int):
         if start_cell >= strip.cell_length:
             return strip
-
-        cuts = [start_cell, end_cell]
-        if end_cell < strip.cell_length:
+        cuts = [start_cell, min(end_cell, strip.cell_length)]
+        if cuts[1] < strip.cell_length:
             cuts.append(strip.cell_length)
         sections = list(Segment.divide(strip._segments, cuts))
         error_style = Style(color="#ff5c5c")
@@ -477,7 +488,7 @@ class PyEditor(App):
         self.config, self.config_warnings = Config.load(self.root)
         self.initial_files = files or []
         self.documents: dict[str, tuple[Path | None, str]] = {}
-        self.diagnostics: dict[str, list[SyntaxIssue]] = {}
+        self.diagnostics: dict[str, list[Diagnostic]] = {}
         self.next_document = 1
         self._explorer_target: Path | None = None
         self._file_clipboard: Path | None = None
@@ -606,8 +617,8 @@ class PyEditor(App):
         issues = self.diagnostics.get(self._active_id(), [])
         error_list = self.query_one("#error-list", OptionList)
         error_list.set_options(
-            [f"L{issue.line}: {issue.message}" for issue in issues]
-            or ["構文エラーはありません"]
+            [f"L{issue.line} [{issue.kind}]: {issue.message}" for issue in issues]
+            or ["診断結果はありません"]
         )
 
     def _activate_document(self, doc_id: str) -> None:
@@ -828,8 +839,70 @@ class PyEditor(App):
             self.notify("実行前にファイルを保存してください。", severity="warning")
             return
         self.action_save()
+        path = self._path_for()
+        if path is None:
+            return
+        doc_id = self._active_id()
+        editor = self._editor(doc_id)
+        self.diagnostics[doc_id] = diagnose_source(editor.text, str(path or "<buffer>"))
+        if isinstance(editor, PyEditorTextArea):
+            editor.syntax_issues = self.diagnostics[doc_id]
+            editor._line_cache.clear()
+            editor.refresh()
+        self._refresh_error_view()
         self._select_output_view("terminal")
         terminal.run_file(path)
+
+    def python_run_finished(self, path: Path, return_code: int, output: str) -> None:
+        if return_code == 0:
+            return
+        frames = re.findall(r'File "([^"]+)", line (\d+)', output)
+        source_path = path.resolve()
+        frame = next(
+            (
+                (frame_path, int(line_number))
+                for frame_path, line_number in reversed(frames)
+                if _same_path(frame_path, source_path)
+            ),
+            None,
+        )
+        output_lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if frame is None or not output_lines or output_lines[-1] == "KeyboardInterrupt":
+            return
+
+        frame_path, line_number = frame
+        doc_id = next(
+            (
+                item
+                for item, (document_path, _) in self.documents.items()
+                if document_path is not None
+                and _same_path(str(document_path), source_path)
+            ),
+            None,
+        )
+        if doc_id is None:
+            return
+        editor = self._editor(doc_id)
+        row = min(max(0, line_number - 1), editor.document.line_count - 1)
+        source_line = editor.document.get_line(row)
+        issue = Diagnostic(
+            line_number,
+            1,
+            line_number,
+            max(2, len(source_line) + 1),
+            output_lines[-1],
+            "実行時",
+        )
+        self.diagnostics[doc_id] = [
+            item for item in self.diagnostics.get(doc_id, []) if item.kind != "実行時"
+        ] + [issue]
+        if isinstance(editor, PyEditorTextArea):
+            editor.syntax_issues = self.diagnostics[doc_id]
+            editor._line_cache.clear()
+            editor.refresh()
+        if doc_id == self._active_id():
+            self._refresh_error_view()
+            self._select_output_view("error-view")
 
     def action_toggle_terminal(self) -> None:
         output_panel = self.query_one("#output-panel")
