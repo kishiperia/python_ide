@@ -255,9 +255,9 @@ class PyEditor(App):
     TITLE = "PythonIDE"
     CSS = """
     Screen { layout: vertical; background: #000000; }
-    Button:focus { background: #3b5f87; border: round #3b5f87; }
+    Button:focus { background: #3b5f87; border: none; }
     #toolbar { height: 2; padding: 0 1; }
-    #toolbar Button { height: 2; min-width: 12; margin-right: 1; }
+    #toolbar Button { height: 2; min-width: 12; margin-right: 1; border: none; padding: 0 1; content-align: center middle; }
     #main { height: 1fr; }
     #explorer-panel { width: 25; min-width: 18; border: round #3b5f87; }
     #explorer { height: 1fr; border: none; }
@@ -268,7 +268,7 @@ class PyEditor(App):
     #tab-row { height: 2; width: 1fr; }
     #tab-strip { height: 2; width: 1fr; }
     .file-tab { width: auto; height: 2; margin-right: 1; }
-    .file-tab Button { height: 2; min-width: 4; }
+    .file-tab Button { height: 2; min-width: 4; border: none; padding: 0 1; content-align: center middle; }
     .file-tab.-active Button { background: #3b5f87; color: white; }
     #documents { height: 1fr; }
     TextArea { border: round white; }
