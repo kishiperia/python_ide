@@ -1,6 +1,10 @@
 # 概要
 Linux専用のPython向けTUIエディタです。Textualで画面を構成し、Blackで保存時に整形します。
-他の言語？しらん。
+```
+他の言語を書きたい、か。
+興味あるのは結構だが、それだけだ。
+インム他言語対応は君の想像を超える。
+```
 # インストール
 ```shell
 git clone https://github.com/kishiperia/python_ide.git
