@@ -429,10 +429,13 @@ class PyEditor(App):
     TextArea:focus { border: double #b8dcff; }
     #completion-list { position: absolute; layer: overlay; display: none; width: 42; height: 12; max-height: 12; border: round white; background: $surface; }
     #signature-hint { position: absolute; layer: overlay; display: none; width: auto; height: 3; border: round white; background: $surface; padding: 0 1; }
-    #terminal { height: 30%; min-height: 7; border: round white; }
-    #terminal:focus-within { border: double #b8dcff; }
-    #error-view { height: 30%; min-height: 7; border: round white; }
-    #error-view:focus-within { border: double #b8dcff; }
+    #output-panel { height: 30%; min-height: 7; border: round white; }
+    #output-panel:focus-within { border: double #b8dcff; }
+    #output-tabs { height: 1; }
+    #output-tabs Button { height: 1; min-width: 1; margin-right: 1; border: none; padding: 0 1; }
+    #output-tabs Button.-active { background: #3b5f87; color: white; }
+    #output-switcher { height: 1fr; }
+    #terminal, #error-view { height: 1fr; border: none; }
     #error-list { height: 1fr; border: none; }
     #terminal-output { height: 1fr; }
     #terminal-command-line { height: 3; width: 1fr; }
@@ -487,8 +490,7 @@ class PyEditor(App):
             yield Button("Format all", id="menu-format-all", tooltip="black .を実行")
             yield Button("Run", id="menu-run", variant="primary")
             yield Button("Explorer", id="menu-explorer")
-            yield Button("Console", id="menu-terminal")
-            yield Button("Errors", id="menu-errors")
+            yield Button("Console/ErrorView", id="menu-output")
             yield Button("Commit", id="menu-git-commit")
             yield Button("Commit + Push", id="menu-git-push")
         with Horizontal(id="main"):
@@ -505,12 +507,21 @@ class PyEditor(App):
                 from textual.widgets import ContentSwitcher
 
                 yield ContentSwitcher(id="documents", initial="doc-1")
-                yield TerminalPane(
-                    self.root, self.config.shell, self.config.interpreter, id="terminal"
-                )
-                with Vertical(id="error-view"):
-                    yield Label("構文エラー")
-                    yield OptionList(id="error-list")
+                with Vertical(id="output-panel"):
+                    with Horizontal(id="output-tabs"):
+                        yield Button(
+                            "Terminal", id="output-terminal-tab", classes="-active"
+                        )
+                        yield Button("ErrorView", id="output-errors-tab")
+                    with ContentSwitcher(id="output-switcher", initial="terminal"):
+                        yield TerminalPane(
+                            self.root,
+                            self.config.shell,
+                            self.config.interpreter,
+                            id="terminal",
+                        )
+                        with Vertical(id="error-view"):
+                            yield OptionList(id="error-list")
         yield OptionList(id="completion-list")
         yield Static(id="signature-hint")
         yield Footer()
@@ -518,9 +529,7 @@ class PyEditor(App):
     def on_mount(self) -> None:
         if not self.config.show_explorer:
             self.query_one("#explorer").display = False
-        if not self.config.show_terminal:
-            self.query_one("#terminal").display = False
-        self.query_one("#error-view").display = False
+        self.query_one("#output-panel").display = self.config.show_terminal
         self._create_document(None, "", "新規ファイル")
         for warning in self.config_warnings:
             self.notify(warning, title="設定", severity="warning", timeout=8)
@@ -819,25 +828,28 @@ class PyEditor(App):
             self.notify("実行前にファイルを保存してください。", severity="warning")
             return
         self.action_save()
-        terminal.display = True
-        self.query_one("#error-view").display = False
+        self._select_output_view("terminal")
         terminal.run_file(path)
 
     def action_toggle_terminal(self) -> None:
-        terminal = self.query_one(TerminalPane)
-        if terminal.display:
-            terminal.display = False
-        else:
-            terminal.display = True
-            self.query_one("#error-view").display = False
+        output_panel = self.query_one("#output-panel")
+        output_panel.display = not output_panel.display
 
     def action_toggle_errors(self) -> None:
-        error_view = self.query_one("#error-view")
-        if error_view.display:
-            error_view.display = False
+        self._select_output_view("error-view")
+
+    def _select_output_view(self, view_id: str) -> None:
+        self.query_one("#output-panel").display = True
+        self.query_one("#output-switcher").current = view_id
+        self.query_one("#output-terminal-tab", Button).set_class(
+            view_id == "terminal", "-active"
+        )
+        self.query_one("#output-errors-tab", Button).set_class(
+            view_id == "error-view", "-active"
+        )
+        if view_id == "terminal":
+            self.query_one(TerminalPane).focus_input()
         else:
-            error_view.display = True
-            self.query_one(TerminalPane).display = False
             self.query_one("#error-list", OptionList).focus()
 
     def action_toggle_explorer(self) -> None:
@@ -1203,10 +1215,12 @@ class PyEditor(App):
             self.action_close_tab()
         elif event.button.id == "menu-run":
             self.action_run_file()
-        elif event.button.id == "menu-terminal":
+        elif event.button.id == "menu-output":
             self.action_toggle_terminal()
-        elif event.button.id == "menu-errors":
-            self.action_toggle_errors()
+        elif event.button.id == "output-terminal-tab":
+            self._select_output_view("terminal")
+        elif event.button.id == "output-errors-tab":
+            self._select_output_view("error-view")
         elif event.button.id == "menu-explorer":
             self.action_toggle_explorer()
         elif event.button.id == "menu-git-commit":
