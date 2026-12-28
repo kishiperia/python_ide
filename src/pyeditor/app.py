@@ -256,8 +256,8 @@ class PyEditor(App):
     CSS = """
     Screen { layout: vertical; background: #000000; }
     Button:focus { background: #3b5f87; border: round #3b5f87; }
-    #toolbar { height: 3; padding: 0 1; }
-    #toolbar Button { height: 3; min-width: 12; margin-right: 1; }
+    #toolbar { height: 2; padding: 0 1; }
+    #toolbar Button { height: 2; min-width: 12; margin-right: 1; }
     #main { height: 1fr; }
     #explorer-panel { width: 25; min-width: 18; border: round #3b5f87; }
     #explorer { height: 1fr; border: none; }
@@ -265,10 +265,10 @@ class PyEditor(App):
     #explorer-nav { height: 3; width: 1fr; }
     #explorer-nav Button { width: 1fr; min-width: 1; margin: 0; padding: 0; }
     #workspace { width: 1fr; }
-    #tab-row { height: 3; width: 1fr; }
-    #tab-strip { height: 3; width: 1fr; }
-    .file-tab { width: auto; height: 3; margin-right: 1; }
-    .file-tab Button { height: 3; min-width: 4; }
+    #tab-row { height: 2; width: 1fr; }
+    #tab-strip { height: 2; width: 1fr; }
+    .file-tab { width: auto; height: 2; margin-right: 1; }
+    .file-tab Button { height: 2; min-width: 4; }
     .file-tab.-active Button { background: #3b5f87; color: white; }
     #documents { height: 1fr; }
     TextArea { border: round white; }
