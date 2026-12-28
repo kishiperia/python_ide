@@ -16,7 +16,6 @@ from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
     DirectoryTree,
-    Footer,
     Header,
     Input,
     Label,
@@ -347,7 +346,6 @@ class PyEditor(App):
                 )
         yield OptionList(id="completion-list")
         yield Static(id="signature-hint")
-        yield Footer()
 
     def on_mount(self) -> None:
         if not self.config.show_explorer:
