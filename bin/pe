@@ -2,11 +2,35 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-EDITOR="${SCRIPT_DIR}/../.venv/bin/pyeditor"
+PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+VENV="${PROJECT_ROOT}/.venv"
+EDITOR="${VENV}/bin/pyeditor"
+PYTHON="${PYTHON:-python3}"
+INSTALL_STAMP="${VENV}/.pyeditor-pyproject-mtime"
 
-if [[ ! -x "$EDITOR" ]]; then
-    printf 'pyeditor がありません。先に python -m pip install -e . を実行してください。\n' >&2
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+    printf 'Python 3.11 以上が必要です。python3 をインストールしてください。\n' >&2
     exit 127
+fi
+
+if [[ ! -x "${VENV}/bin/python" ]]; then
+    "$PYTHON" -m venv "$VENV" || {
+        printf '仮想環境を作れません。python3-venv と pip を確認してください。\n' >&2
+        exit 1
+    }
+fi
+
+if ! "$VENV/bin/python" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))'; then
+    printf 'Python 3.11 以上が必要です。\n' >&2
+    exit 1
+fi
+
+if [[ ! -x "$EDITOR" ]] || [[ ! -f "$INSTALL_STAMP" ]] || [[ "${PROJECT_ROOT}/pyproject.toml" -nt "$INSTALL_STAMP" ]]; then
+    "$VENV/bin/python" -m pip install -e "$PROJECT_ROOT" || {
+        printf '依存関係のインストールに失敗しました。ネット接続と pip を確認してください。\n' >&2
+        exit 1
+    }
+    touch "$INSTALL_STAMP"
 fi
 
 exec "$EDITOR" "$@"
