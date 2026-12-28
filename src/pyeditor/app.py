@@ -713,11 +713,20 @@ def main() -> None:
     import sys
     if sys.platform != "linux":
         raise SystemExit("PythonIDEはLinux専用です。")
-    root = Path.cwd()
-    files: list[str] = []
-    arguments = [Path(value).expanduser() for value in sys.argv[1:]]
+    launch_dir = Path.cwd().resolve()
+    arguments = [
+        (Path(value).expanduser() if Path(value).expanduser().is_absolute()
+         else launch_dir / Path(value).expanduser()).resolve()
+        for value in sys.argv[1:]
+    ]
     if arguments and arguments[0].is_dir():
-        root = arguments.pop(0).resolve()
-    files = [str(path) for path in arguments]
+        root = arguments[0]
+        files = [str(path) for path in arguments[1:]]
+    elif arguments:
+        root = arguments[0].parent
+        files = [str(path) for path in arguments]
+    else:
+        root = launch_dir
+        files = []
     PyEditor(root=root, files=files).run()
 
