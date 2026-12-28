@@ -11,8 +11,10 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, HorizontalScroll, Vertical
+from textual.command import CommandPalette
 from textual.events import Key
 from textual.screen import ModalScreen
+from textual.theme import ThemeProvider
 from textual.widgets import (
     Button,
     DirectoryTree,
@@ -286,6 +288,7 @@ class PyEditor(App):
         ("ctrl+s", "save", "整形して保存"),
         ("ctrl+shift+s", "save_as", "名前を付けて保存"),
         ("ctrl+o", "open", "ファイルを開く"),
+        ("ctrl+shift+p", "theme_picker", "テーマを選ぶ"),
         ("ctrl+n", "new_file", "新規ファイル"),
         ("ctrl+w", "close_tab", "タブを閉じる"),
         ("ctrl+tab", "next_tab", "次のタブ"),
@@ -606,6 +609,14 @@ class PyEditor(App):
     def action_toggle_explorer(self) -> None:
         explorer = self.query_one("#explorer-panel")
         explorer.display = not explorer.display
+
+    def action_theme_picker(self) -> None:
+        self.push_screen(
+            CommandPalette(
+                providers=[ThemeProvider],
+                placeholder="テーマを検索して選択…",
+            )
+        )
 
     def _navigate_explorer(self, path: Path) -> None:
         path = path.expanduser().resolve()
