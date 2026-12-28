@@ -13,7 +13,17 @@ from textual.binding import Binding
 from textual.containers import Horizontal, HorizontalScroll, Vertical
 from textual.events import Key
 from textual.screen import ModalScreen
-from textual.widgets import Button, DirectoryTree, Footer, Header, Input, Label, OptionList, Static, TextArea
+from textual.widgets import (
+    Button,
+    DirectoryTree,
+    Footer,
+    Header,
+    Input,
+    Label,
+    OptionList,
+    Static,
+    TextArea,
+)
 from textual.timer import Timer
 
 from .config import Config
@@ -25,10 +35,35 @@ class PyEditorTextArea(TextArea):
     """TextArea with Python indentation and Tab-to-complete behavior."""
 
     SPACE_AFTER_KEYWORDS = {
-        "as", "assert", "async", "await", "break", "class", "continue", "def",
-        "del", "elif", "else", "except", "finally", "for", "from", "if",
-        "import", "in", "is", "lambda", "not", "or", "pass", "raise", "return",
-        "try", "while", "with", "yield",
+        "as",
+        "assert",
+        "async",
+        "await",
+        "break",
+        "class",
+        "continue",
+        "def",
+        "del",
+        "elif",
+        "else",
+        "except",
+        "finally",
+        "for",
+        "from",
+        "if",
+        "import",
+        "in",
+        "is",
+        "lambda",
+        "not",
+        "or",
+        "pass",
+        "raise",
+        "return",
+        "try",
+        "while",
+        "with",
+        "yield",
     }
 
     def __init__(self, *args, auto_indent: bool = True, **kwargs):
@@ -57,7 +92,10 @@ class PyEditorTextArea(TextArea):
                 event.stop()
                 event.prevent_default()
                 return
-        if self._tab_pending and event.key in ("tab", *tuple(str(n) for n in range(2, 10))):
+        if self._tab_pending and event.key in (
+            "tab",
+            *tuple(str(n) for n in range(2, 10)),
+        ):
             self._cancel_pending_tab()
             index = 0 if event.key == "tab" else int(event.key) - 1
             if self._accept_suggestion(index, event):
@@ -72,7 +110,11 @@ class PyEditorTextArea(TextArea):
             self._flush_pending_tab()
         if event.key == "enter" and self.suggestions:
             popup = self.app.query_one("#completion-list", OptionList)
-            index = popup.highlighted if popup.has_focus and popup.highlighted is not None else 0
+            index = (
+                popup.highlighted
+                if popup.has_focus and popup.highlighted is not None
+                else 0
+            )
             if self._accept_suggestion(index, event):
                 return
         if event.key == "enter" and self.auto_indent:
@@ -83,7 +125,7 @@ class PyEditorTextArea(TextArea):
             unit = "\t" if self.indent_type == "tabs" else " " * self.indent_width
             indent = leading
             if not before_cursor.strip() and indent.endswith(unit):
-                indent = indent[:-len(unit)]
+                indent = indent[: -len(unit)]
             elif before_cursor.rstrip().endswith(":"):
                 indent += unit
             event.stop()
@@ -135,7 +177,9 @@ class PyEditorTextArea(TextArea):
                     suffix = ""
                 event.stop()
                 event.prevent_default()
-                self.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
+                self.replace(
+                    candidate + suffix, (row, column - len(prefix)), (row, column)
+                )
                 return True
         return False
 
@@ -238,14 +282,22 @@ class PyEditor(App):
 
     BINDINGS = [
         Binding("ctrl+q", "exit_app", "終了", priority=True),
-        ("ctrl+s", "save", "整形して保存"), ("ctrl+shift+s", "save_as", "名前を付けて保存"),
-        ("ctrl+o", "open", "ファイルを開く"), ("ctrl+n", "new_file", "新規ファイル"),
-        ("ctrl+w", "close_tab", "タブを閉じる"), ("ctrl+tab", "next_tab", "次のタブ"),
-        ("ctrl+shift+tab", "previous_tab", "前のタブ"), ("ctrl+p", "open", "ファイルを開く"),
-        ("ctrl+f", "find_text", "検索"), ("ctrl+h", "replace_text", "置換"),
-        ("ctrl+space", "complete", "補完"), ("f5", "run_file", "実行 / 停止"),
-        ("ctrl+grave", "toggle_terminal", "ターミナル切替"), ("ctrl+b", "toggle_explorer", "ファイル一覧切替"),
-        ("ctrl+z", "undo", "元に戻す"), ("ctrl+shift+z", "redo", "やり直す"),
+        ("ctrl+s", "save", "整形して保存"),
+        ("ctrl+shift+s", "save_as", "名前を付けて保存"),
+        ("ctrl+o", "open", "ファイルを開く"),
+        ("ctrl+n", "new_file", "新規ファイル"),
+        ("ctrl+w", "close_tab", "タブを閉じる"),
+        ("ctrl+tab", "next_tab", "次のタブ"),
+        ("ctrl+shift+tab", "previous_tab", "前のタブ"),
+        ("ctrl+p", "open", "ファイルを開く"),
+        ("ctrl+f", "find_text", "検索"),
+        ("ctrl+h", "replace_text", "置換"),
+        ("ctrl+space", "complete", "補完"),
+        ("f5", "run_file", "実行 / 停止"),
+        ("ctrl+grave", "toggle_terminal", "ターミナル切替"),
+        ("ctrl+b", "toggle_explorer", "ファイル一覧切替"),
+        ("ctrl+z", "undo", "元に戻す"),
+        ("ctrl+shift+z", "redo", "やり直す"),
     ]
 
     def __init__(self, root: Path | None = None, files: list[str] | None = None):
@@ -260,10 +312,10 @@ class PyEditor(App):
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal(id="toolbar"):
-            yield Button("整形保存", id="menu-save", tooltip="Blackで整形して保存")
-            yield Button("実行 / 停止 (F5)", id="menu-run", variant="primary")
-            yield Button("一覧", id="menu-explorer")
-            yield Button("端末", id="menu-terminal")
+            yield Button("Save", id="menu-save", tooltip="Blackで整形して保存")
+            yield Button("Run", id="menu-run", variant="primary")
+            yield Button("Explorer", id="menu-explorer")
+            yield Button("Console", id="menu-terminal")
             yield Button("Commit", id="menu-git-commit")
             yield Button("Commit + Push", id="menu-git-push")
         with Horizontal(id="main"):
@@ -271,13 +323,18 @@ class PyEditor(App):
                 with Horizontal(id="explorer-nav"):
                     yield Button("↑", id="nav-up", tooltip="親ディレクトリへ")
                     yield Button("⌂", id="nav-home", tooltip="ホームディレクトリへ")
-                    yield Button("◆", id="nav-project", tooltip="起動時のプロジェクトへ")
+                    yield Button(
+                        "◆", id="nav-project", tooltip="起動時のプロジェクトへ"
+                    )
                 yield DirectoryTree(str(self.root), id="explorer")
             with Vertical(id="workspace"):
                 yield FileTabBar(id="tab-strip")
                 from textual.widgets import ContentSwitcher
+
                 yield ContentSwitcher(id="documents", initial="doc-1")
-                yield TerminalPane(self.root, self.config.shell, self.config.interpreter, id="terminal")
+                yield TerminalPane(
+                    self.root, self.config.shell, self.config.interpreter, id="terminal"
+                )
         yield OptionList(id="completion-list")
         yield Static(id="signature-hint")
         yield Footer()
@@ -298,6 +355,7 @@ class PyEditor(App):
 
     def _switcher(self):
         from textual.widgets import ContentSwitcher
+
         return self.query_one("#documents", ContentSwitcher)
 
     def _active_id(self) -> str:
@@ -306,14 +364,21 @@ class PyEditor(App):
     def _editor(self, doc_id: str | None = None) -> TextArea:
         return self.query_one(f"#{doc_id or self._active_id()}", TextArea)
 
-    def _create_document(self, path: Path | None, content: str, title: str | None = None) -> str:
+    def _create_document(
+        self, path: Path | None, content: str, title: str | None = None
+    ) -> str:
         doc_id = f"doc-{self.next_document}"
         self.next_document += 1
         label = title or (path.name if path else "新規ファイル")
         self.documents[doc_id] = (path, content)
-        editor = PyEditorTextArea(content, language="python", show_line_numbers=self.config.line_numbers,
-                                  tab_behavior="indent" if self.config.auto_indent else "focus",
-                                  auto_indent=self.config.auto_indent, id=doc_id)
+        editor = PyEditorTextArea(
+            content,
+            language="python",
+            show_line_numbers=self.config.line_numbers,
+            tab_behavior="indent" if self.config.auto_indent else "focus",
+            auto_indent=self.config.auto_indent,
+            id=doc_id,
+        )
         editor.indent_width = max(1, self.config.tab_size)
         editor.indent_type = "spaces" if self.config.insert_spaces else "tabs"
         self._switcher().mount(editor)
@@ -355,7 +420,10 @@ class PyEditor(App):
             hint_widget.update(hint)
             hint_widget.display = True
             cursor = editor.cursor_screen_offset
-            hint_widget.styles.offset = (max(0, cursor.x), min(cursor.y + 1, self.size.height - 4))
+            hint_widget.styles.offset = (
+                max(0, cursor.x),
+                min(cursor.y + 1, self.size.height - 4),
+            )
             return
         hint_widget.display = False
         match = re.search(r"[A-Za-z_]\w*$", line[:column])
@@ -363,10 +431,12 @@ class PyEditor(App):
         choices = completions(before_cursor, prefix)
         editor.suggestions = choices
         popup.clear_options()
-        popup.set_options([
-            f"{('Tab+Tab' if index == 0 else f'Tab+{index + 1}') if index < 9 else '':<7}  {choice}"
-            for index, choice in enumerate(choices)
-        ])
+        popup.set_options(
+            [
+                f"{('Tab+Tab' if index == 0 else f'Tab+{index + 1}') if index < 9 else '':<7}  {choice}"
+                for index, choice in enumerate(choices)
+            ]
+        )
         popup.display = bool(choices)
         if choices:
             cursor = editor.cursor_screen_offset
@@ -396,7 +466,9 @@ class PyEditor(App):
         self._create_document(path, content)
 
     def action_open(self) -> None:
-        self.push_screen(PathDialog("ファイルを開く", str(self.root)), self._open_result)
+        self.push_screen(
+            PathDialog("ファイルを開く", str(self.root)), self._open_result
+        )
 
     def _open_result(self, value: str | None) -> None:
         if value:
@@ -407,8 +479,10 @@ class PyEditor(App):
         self._editor().focus()
 
     def action_exit_app(self) -> None:
-        dirty = any(self.query_one(f"#{doc_id}", TextArea).text != original
-                    for doc_id, (_, original) in self.documents.items())
+        dirty = any(
+            self.query_one(f"#{doc_id}", TextArea).text != original
+            for doc_id, (_, original) in self.documents.items()
+        )
         if dirty:
             self.push_screen(ConfirmExitDialog(), self._exit_choice)
         else:
@@ -433,12 +507,28 @@ class PyEditor(App):
         if self.config.format_enabled and self.config.format_on_save:
             try:
                 result = subprocess.run(
-                    [sys.executable, "-m", "black", "--quiet", "--stdin-filename", str(path), "-"],
-                    input=source, capture_output=True, text=True, encoding="utf-8", check=True,
+                    [
+                        sys.executable,
+                        "-m",
+                        "black",
+                        "--quiet",
+                        "--stdin-filename",
+                        str(path),
+                        "-",
+                    ],
+                    input=source,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
                 )
                 formatted = result.stdout
             except (OSError, subprocess.CalledProcessError) as exc:
-                self.notify(f"Black整形に失敗しました。元の内容を保存します: {exc}", title="整形", severity="warning")
+                self.notify(
+                    f"Black整形に失敗しました。元の内容を保存します: {exc}",
+                    title="整形",
+                    severity="warning",
+                )
         return formatted
 
     def _write_document(self, doc_id: str, path: Path, content: str) -> bool:
@@ -468,7 +558,9 @@ class PyEditor(App):
         if not path.is_absolute():
             path = self.root / path
         doc_id = self._active_id()
-        self._write_document(doc_id, path, self._format_source(self._editor().text, path))
+        self._write_document(
+            doc_id, path, self._format_source(self._editor().text, path)
+        )
 
     def action_run_file(self) -> None:
         terminal = self.query_one(TerminalPane)
@@ -538,7 +630,9 @@ class PyEditor(App):
         doc_id = self._active_id()
         _, original = self.documents.get(doc_id, (None, ""))
         if self._editor(doc_id).text != original:
-            self.push_screen(ConfirmCloseDialog(), lambda choice: self._close_choice(doc_id, choice))
+            self.push_screen(
+                ConfirmCloseDialog(), lambda choice: self._close_choice(doc_id, choice)
+            )
             return
         self._remove_tab(doc_id)
 
@@ -548,9 +642,13 @@ class PyEditor(App):
         elif choice == "save":
             path = self._path_for(doc_id)
             if path is None:
-                self.push_screen(PathDialog("名前を付けて保存", str(self.root / "untitled.py")),
-                                 lambda value: self._save_then_close(doc_id, value))
-            elif self._write_document(doc_id, path, self._format_source(self._editor(doc_id).text, path)):
+                self.push_screen(
+                    PathDialog("名前を付けて保存", str(self.root / "untitled.py")),
+                    lambda value: self._save_then_close(doc_id, value),
+                )
+            elif self._write_document(
+                doc_id, path, self._format_source(self._editor(doc_id).text, path)
+            ):
                 self._remove_tab(doc_id)
 
     def _save_then_close(self, doc_id: str, value: str | None) -> None:
@@ -559,7 +657,9 @@ class PyEditor(App):
         path = Path(value).expanduser()
         if not path.is_absolute():
             path = self.root / path
-        if self._write_document(doc_id, path, self._format_source(self._editor(doc_id).text, path)):
+        if self._write_document(
+            doc_id, path, self._format_source(self._editor(doc_id).text, path)
+        ):
             self._remove_tab(doc_id)
 
     def _remove_tab(self, doc_id: str) -> None:
@@ -582,9 +682,23 @@ class PyEditor(App):
         editor = self._editor()
         start = editor.cursor_location[0]
         lines = editor.text.splitlines()
-        hit = next(((i, line.find(value)) for i, line in enumerate(lines[start:], start) if value in line), None)
+        hit = next(
+            (
+                (i, line.find(value))
+                for i, line in enumerate(lines[start:], start)
+                if value in line
+            ),
+            None,
+        )
         if hit is None:
-            hit = next(((i, line.find(value)) for i, line in enumerate(lines[:start]) if value in line), None)
+            hit = next(
+                (
+                    (i, line.find(value))
+                    for i, line in enumerate(lines[:start])
+                    if value in line
+                ),
+                None,
+            )
         if hit:
             editor.cursor_location = (hit[0], hit[1])
             self.notify(f"見つかりました: {value}")
@@ -611,17 +725,23 @@ class PyEditor(App):
             prefix = match.group(0) if match else ""
             candidate = editor.suggestions[0]
             if prefix and candidate.startswith(prefix):
-                suffix = " " if candidate in PyEditorTextArea.SPACE_AFTER_KEYWORDS else ""
-                editor.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
+                suffix = (
+                    " " if candidate in PyEditorTextArea.SPACE_AFTER_KEYWORDS else ""
+                )
+                editor.replace(
+                    candidate + suffix, (row, column - len(prefix)), (row, column)
+                )
             return
         row, column = editor.cursor_location
         line = editor.document.get_line(row)
         prefix_match = re.search(r"[A-Za-z_]\w*$", line[:column])
         prefix = prefix_match.group(0) if prefix_match else ""
-        source_before_cursor = "\n".join(editor.text.splitlines()[:row] + [line[:column]])
+        source_before_cursor = "\n".join(
+            editor.text.splitlines()[:row] + [line[:column]]
+        )
         options = completions(source_before_cursor, prefix)
         if len(options) == 1:
-            editor.insert(options[0][len(prefix):])
+            editor.insert(options[0][len(prefix) :])
         elif options:
             self.notify("候補: " + ", ".join(options[:12]), timeout=6)
         else:
@@ -630,7 +750,11 @@ class PyEditor(App):
     @on(OptionList.OptionSelected)
     def completion_selected(self, event: OptionList.OptionSelected) -> None:
         editor = self._editor()
-        candidate = editor.suggestions[event.option_index] if event.option_index < len(editor.suggestions) else ""
+        candidate = (
+            editor.suggestions[event.option_index]
+            if event.option_index < len(editor.suggestions)
+            else ""
+        )
         if not candidate:
             return
         row, column = editor.cursor_location
@@ -639,7 +763,9 @@ class PyEditor(App):
         prefix = match.group(0) if match else ""
         if prefix and candidate.startswith(prefix):
             suffix = " " if candidate in PyEditorTextArea.SPACE_AFTER_KEYWORDS else ""
-            editor.replace(candidate + suffix, (row, column - len(prefix)), (row, column))
+            editor.replace(
+                candidate + suffix, (row, column - len(prefix)), (row, column)
+            )
             editor.focus()
 
     @on(Button.Pressed)
@@ -703,28 +829,48 @@ class PyEditor(App):
             return
         errors = check_source(self._editor(doc_id).text, str(path))
         if errors:
-            self.notify("構文エラーのためGit操作を中止しました: " + "; ".join(errors), severity="error", timeout=8)
+            self.notify(
+                "構文エラーのためGit操作を中止しました: " + "; ".join(errors),
+                severity="error",
+                timeout=8,
+            )
             return
         action = "Commit + Push" if push else "Commit"
-        self.push_screen(PathDialog(f"{action}理由（コミットメッセージ）"),
-                         lambda message: self._commit_with_reason(message, push))
+        self.push_screen(
+            PathDialog(f"{action}理由（コミットメッセージ）"),
+            lambda message: self._commit_with_reason(message, push),
+        )
 
     def _commit_with_reason(self, message: str | None, push: bool) -> None:
         if not message:
             return
         try:
-            subprocess.run(["git", "-C", str(self.root), "add", "-A"], check=True,
-                           capture_output=True, text=True)
-            subprocess.run(["git", "-C", str(self.root), "commit", "-m", message], check=True,
-                           capture_output=True, text=True)
+            subprocess.run(
+                ["git", "-C", str(self.root), "add", "-A"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(self.root), "commit", "-m", message],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             if push:
-                subprocess.run(["git", "-C", str(self.root), "push"], check=True,
-                               capture_output=True, text=True)
+                subprocess.run(
+                    ["git", "-C", str(self.root), "push"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
         except FileNotFoundError:
             self.notify("Gitが見つからないか、PATHにありません。", severity="error")
         except subprocess.CalledProcessError as exc:
             details = (exc.stderr or exc.stdout or str(exc)).strip()
-            self.notify(f"Git操作に失敗しました: {details}", severity="error", timeout=10)
+            self.notify(
+                f"Git操作に失敗しました: {details}", severity="error", timeout=10
+            )
         else:
             self.notify("Commit + Push 完了" if push else "Commit完了")
 
@@ -742,8 +888,12 @@ class ReplaceDialog(ModalScreen[tuple[str, str] | None]):
     @on(Button.Pressed)
     def button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "replace-ok":
-            self.dismiss((self.query_one("#replace-find", Input).value,
-                          self.query_one("#replace-with", Input).value))
+            self.dismiss(
+                (
+                    self.query_one("#replace-find", Input).value,
+                    self.query_one("#replace-with", Input).value,
+                )
+            )
         else:
             self.dismiss(None)
 
@@ -759,7 +909,9 @@ class ConfirmCloseDialog(ModalScreen[str | None]):
 
     @on(Button.Pressed)
     def button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss({"close-save": "save", "close-discard": "discard"}.get(event.button.id))
+        self.dismiss(
+            {"close-save": "save", "close-discard": "discard"}.get(event.button.id)
+        )
 
 
 class ConfirmExitDialog(ModalScreen[bool]):
@@ -777,12 +929,16 @@ class ConfirmExitDialog(ModalScreen[bool]):
 
 def main() -> None:
     import sys
+
     if sys.platform != "linux":
         raise SystemExit("PythonIDEはLinux専用です。")
     launch_dir = Path.cwd().resolve()
     arguments = [
-        (Path(value).expanduser() if Path(value).expanduser().is_absolute()
-         else launch_dir / Path(value).expanduser()).resolve()
+        (
+            Path(value).expanduser()
+            if Path(value).expanduser().is_absolute()
+            else launch_dir / Path(value).expanduser()
+        ).resolve()
         for value in sys.argv[1:]
     ]
     if arguments and arguments[0].is_dir():
@@ -795,4 +951,3 @@ def main() -> None:
         root = launch_dir
         files = []
     PyEditor(root=root, files=files).run()
-
