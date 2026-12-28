@@ -23,3 +23,9 @@ Git history is unavailable in this checkout, so an established commit convention
 ## Architecture & Scope
 
 Follow the specification in `pyeditor-spec-v1.1.md`: Linux only, no external LSP, standard-library language analysis, PTY-backed integrated shell, and Black formatting. Keep the interactive shell separate from Python run processes, and preserve the editor's operation if a terminal process exits unexpectedly.
+
+## Git
+キリのいいタイミングでgitをcommitすること
+
+# ドキュメント
+会話の中で発生した仕様の変更点を`pyeditor-spec-v1.1.md`に適宜書き加えること
