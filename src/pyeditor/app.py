@@ -48,6 +48,15 @@ class PyEditorTextArea(TextArea):
                 event.prevent_default()
                 self.insert(" import ")
                 return
+        if self.suggestions and event.key in ("up", "down"):
+            popup = self.app.query_one("#completion-list", OptionList)
+            if popup.option_count:
+                if popup.highlighted is None:
+                    popup.highlighted = 0
+                popup.focus()
+                event.stop()
+                event.prevent_default()
+                return
         if self._tab_pending and event.key in ("tab", *tuple(str(n) for n in range(2, 10))):
             self._cancel_pending_tab()
             index = 0 if event.key == "tab" else int(event.key) - 1
