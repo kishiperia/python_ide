@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+EDITOR="${SCRIPT_DIR}/../.venv/bin/pyeditor"
+
+if [[ ! -x "$EDITOR" ]]; then
+    printf 'pyeditor がありません。先に python -m pip install -e . を実行してください。\n' >&2
+    exit 127
+fi
+
+exec "$EDITOR" "$@"
