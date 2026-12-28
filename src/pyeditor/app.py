@@ -243,6 +243,11 @@ class FileTabBar(HorizontalScroll):
         self.file_ids.remove(doc_id)
         self.query_one(f"#tabwrap-{doc_id}", Horizontal).remove()
 
+    def on_click(self, event: Click) -> None:
+        if event.chain >= 2 and not isinstance(event.widget, Button):
+            self.app.action_new_file()
+            event.stop()
+
 
 class PyEditor(App):
     """Linux TUI Python editor."""
