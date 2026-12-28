@@ -266,7 +266,7 @@ class PyEditor(App):
     #explorer-nav Button { width: 1fr; min-width: 1; margin: 0; padding: 0; }
     #workspace { width: 1fr; }
     #tab-row { height: 1; width: 1fr; }
-    #tab-strip { height: 1; width: 1fr; }
+    #tab-strip { height: 1; width: 1fr; margin-top: 1; }
     .file-tab { width: auto; height: 1; margin-right: 1; }
     .file-tab Button { height: 1; min-width: 4; border: none; padding: 0 1; content-align: center middle; }
     .file-tab.-active Button { background: #3b5f87; color: white; }
