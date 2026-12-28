@@ -11,10 +11,8 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, HorizontalScroll, Vertical
-from textual.command import CommandPalette
 from textual.events import Key
 from textual.screen import ModalScreen
-from textual.theme import ThemeProvider
 from textual.widgets import (
     Button,
     DirectoryTree,
@@ -279,6 +277,8 @@ class PyEditor(App):
     #terminal-prompt { width: 3; content-align: center middle; }
     #terminal-input { height: 3; width: 1fr; border: none; }
     #path-dialog { width: 70%; height: 9; padding: 1 2; border: round white; background: $surface; }
+    .theme-picker { height: 18; }
+    .theme-picker #theme-options { height: 1fr; }
     #path-dialog Input { margin: 1 0; }
     #path-dialog Horizontal { height: 3; align-horizontal: right; }
     """
@@ -611,12 +611,7 @@ class PyEditor(App):
         explorer.display = not explorer.display
 
     def action_theme_picker(self) -> None:
-        self.push_screen(
-            CommandPalette(
-                providers=[ThemeProvider],
-                placeholder="テーマを検索して選択…",
-            )
-        )
+        self.push_screen(ThemePicker())
 
     def _navigate_explorer(self, path: Path) -> None:
         path = path.expanduser().resolve()
@@ -931,6 +926,75 @@ class ReplaceDialog(ModalScreen[tuple[str, str] | None]):
                 )
             )
         else:
+            self.dismiss(None)
+
+
+class ThemePicker(ModalScreen[None]):
+    """Japanese theme selector without Textual's English command palette UI."""
+
+    THEME_LABELS = {
+        "ansi-dark": "ANSI 暗色", "ansi-light": "ANSI 明色",
+        "atom-one-dark": "Atom One 暗色", "atom-one-light": "Atom One 明色",
+        "catppuccin-frappe": "Catppuccin フラッペ", "catppuccin-latte": "Catppuccin ラテ",
+        "catppuccin-macchiato": "Catppuccin マキアート", "catppuccin-mocha": "Catppuccin モカ",
+        "dracula": "ドラキュラ", "flexoki": "フレキソキ", "gruvbox": "グルーヴボックス",
+        "monokai": "モノカイ", "nord": "北欧ブルー", "rose-pine": "ローズパイン",
+        "rose-pine-dawn": "ローズパイン 暁", "rose-pine-moon": "ローズパイン 月",
+        "solarized-dark": "ソラライズド 暗色", "solarized-light": "ソラライズド 明色",
+        "textual-dark": "Textual 暗色", "textual-light": "Textual 明色",
+        "tokyo-night": "東京の夜",
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.theme_names: list[str] = []
+        self.visible_names: list[str] = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="path-dialog", classes="theme-picker"):
+            yield Label("テーマを選択")
+            yield Input(placeholder="テーマを検索", id="theme-search")
+            yield OptionList(id="theme-options")
+            yield Button("閉じる", id="theme-close")
+
+    def on_mount(self) -> None:
+        self.theme_names = sorted(self.app.available_themes)
+        self._refresh_options("")
+        self.query_one("#theme-search", Input).focus()
+
+    def _refresh_options(self, query: str) -> None:
+        lowered = query.casefold()
+        self.visible_names = [
+            name for name in self.theme_names
+            if lowered in name.casefold()
+            or lowered in self.THEME_LABELS.get(name, name).casefold()
+        ]
+        self.query_one("#theme-options", OptionList).set_options(
+            [self.THEME_LABELS.get(name, name) for name in self.visible_names]
+        )
+
+    @on(Input.Changed)
+    def search_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "theme-search":
+            self._refresh_options(event.value)
+
+    @on(Input.Submitted)
+    def search_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "theme-search" and self.visible_names:
+            self._select_theme(0)
+
+    @on(OptionList.OptionSelected)
+    def theme_selected(self, event: OptionList.OptionSelected) -> None:
+        self._select_theme(event.option_index)
+
+    @on(Button.Pressed)
+    def close_picker(self, event: Button.Pressed) -> None:
+        if event.button.id == "theme-close":
+            self.dismiss(None)
+
+    def _select_theme(self, index: int) -> None:
+        if 0 <= index < len(self.visible_names):
+            self.app.theme = self.visible_names[index]
             self.dismiss(None)
 
 
