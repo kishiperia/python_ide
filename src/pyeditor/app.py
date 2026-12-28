@@ -16,6 +16,7 @@ from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
     DirectoryTree,
+    Footer,
     Header,
     Input,
     Label,
@@ -289,7 +290,7 @@ class PyEditor(App):
 
     BINDINGS = [
         Binding("ctrl+q", "exit_app", "終了", priority=True),
-        ("ctrl+s", "save", "整形して保存"),
+        Binding("ctrl+s", "save", "整形して保存", show=False),
         ("ctrl+shift+s", "save_as", "名前を付けて保存"),
         ("ctrl+o", "open", "ファイルを開く"),
         ("ctrl+shift+p", "theme_picker", "テーマを選ぶ"),
@@ -300,9 +301,9 @@ class PyEditor(App):
         ("ctrl+p", "open", "ファイルを開く"),
         ("ctrl+f", "find_text", "検索"),
         ("ctrl+h", "replace_text", "置換"),
-        ("ctrl+space", "complete", "補完"),
-        ("f5", "run_file", "実行 / 停止"),
-        ("ctrl+grave", "toggle_terminal", "ターミナル切替"),
+        Binding("ctrl+space", "complete", "補完", show=False),
+        Binding("f5", "run_file", "実行 / 停止", show=False),
+        Binding("ctrl+grave", "toggle_terminal", "ターミナル切替", key_display="Ctrl+`"),
         ("ctrl+b", "toggle_explorer", "ファイル一覧切替"),
         ("ctrl+z", "undo", "元に戻す"),
         ("ctrl+shift+z", "redo", "やり直す"),
@@ -346,6 +347,7 @@ class PyEditor(App):
                 )
         yield OptionList(id="completion-list")
         yield Static(id="signature-hint")
+        yield Footer()
 
     def on_mount(self) -> None:
         if not self.config.show_explorer:
