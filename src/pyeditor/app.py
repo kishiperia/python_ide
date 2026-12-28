@@ -307,7 +307,7 @@ class PyEditor(App):
         popup.clear_options()
         popup.set_options([
             f"{('Tab+Tab' if index == 0 else f'Tab+{index + 1}') if index < 9 else '':<7}  {choice}"
-            for index, choice in enumerate(choices[:10])
+            for index, choice in enumerate(choices)
         ])
         popup.display = bool(choices)
         if choices:
