@@ -249,6 +249,14 @@ class FileTabBar(HorizontalScroll):
             event.stop()
 
 
+class ProjectDirectoryTree(DirectoryTree):
+    async def watch_path(self) -> None:
+        await super().watch_path()
+        self.refresh(layout=True)
+        self.focus()
+        self.app.refresh(layout=True)
+
+
 class PyEditor(App):
     """Linux TUI Python editor."""
 
@@ -265,6 +273,7 @@ class PyEditor(App):
     #explorer-panel:focus-within { border: double #b8dcff; }
     #explorer-nav { height: 3; width: 1fr; }
     #explorer-nav Button { width: 1fr; min-width: 1; margin: 0; padding: 0; }
+    #explorer-nav Button:focus { background: #000000; }
     #workspace { width: 1fr; }
     #tab-row { height: 1; width: 1fr; }
     #tab-strip { height: 1; width: 1fr; margin-top: 1; }
@@ -334,7 +343,7 @@ class PyEditor(App):
                     yield Button(
                         "◆", id="nav-project", tooltip="起動時のプロジェクトへ"
                     )
-                yield DirectoryTree(str(self.root), id="explorer")
+                yield ProjectDirectoryTree(str(self.root), id="explorer")
             with Vertical(id="workspace"):
                 yield FileTabBar(id="tab-strip")
                 from textual.widgets import ContentSwitcher
@@ -617,12 +626,16 @@ class PyEditor(App):
         path = path.expanduser().resolve()
         if not path.is_dir():
             return
+        self._editor().focus()
+        self.set_timer(0.15, lambda: self._apply_explorer_navigation(path))
+
+    def _apply_explorer_navigation(self, path: Path) -> None:
         self.root = path
         tree = self.query_one("#explorer", DirectoryTree)
         tree.path = path
-        tree.reload()
         terminal = self.query_one(TerminalPane)
         terminal.root = path
+        self.refresh(layout=True)
         self.notify(f"表示先: {path}")
 
     def action_nav_up(self) -> None:
