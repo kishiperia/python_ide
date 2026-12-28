@@ -10,10 +10,10 @@ from pathlib import Path
 from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, HorizontalScroll, Vertical
 from textual.events import Key
 from textual.screen import ModalScreen
-from textual.widgets import Button, DirectoryTree, Footer, Header, Input, Label, OptionList, Static, Tab, Tabs, TextArea
+from textual.widgets import Button, DirectoryTree, Footer, Header, Input, Label, OptionList, Static, TextArea
 from textual.timer import Timer
 
 from .config import Config
@@ -171,6 +171,35 @@ class PathDialog(ModalScreen[str | None]):
         self.dismiss(self.query_one("#path-value", Input).value.strip() or None)
 
 
+class FileTabBar(HorizontalScroll):
+    """Scrollable file tabs with a close button on every tab."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.file_ids: list[str] = []
+        self.active_id = ""
+
+    def add_file(self, doc_id: str, label: str) -> None:
+        self.file_ids.append(doc_id)
+        tab = Horizontal(classes="file-tab", id=f"tabwrap-{doc_id}")
+        self.mount(tab)
+        tab.mount(Button(label, id=f"open-{doc_id}"), Button("×", id=f"close-{doc_id}"))
+        self.set_active(doc_id)
+
+    def set_label(self, doc_id: str, label: str) -> None:
+        self.query_one(f"#open-{doc_id}", Button).label = label
+
+    def set_active(self, doc_id: str) -> None:
+        self.active_id = doc_id
+        for item in self.file_ids:
+            wrapper = self.query_one(f"#tabwrap-{item}", Horizontal)
+            wrapper.set_class(item == doc_id, "-active")
+
+    def remove_file(self, doc_id: str) -> None:
+        self.file_ids.remove(doc_id)
+        self.query_one(f"#tabwrap-{doc_id}", Horizontal).remove()
+
+
 class PyEditor(App):
     """Linux TUI Python editor."""
 
@@ -187,8 +216,10 @@ class PyEditor(App):
     #explorer-nav Button { width: 1fr; min-width: 1; margin: 0; padding: 0; }
     #workspace { width: 1fr; }
     #tab-row { height: 3; width: 1fr; }
-    #editor-tabs { height: 3; width: 1fr; }
-    #menu-close-tab { width: 5; min-width: 5; }
+    #tab-strip { height: 3; width: 1fr; }
+    .file-tab { width: auto; height: 3; margin-right: 1; }
+    .file-tab Button { height: 3; min-width: 4; }
+    .file-tab.-active Button { background: $accent; }
     #documents { height: 1fr; }
     TextArea { border: round white; }
     TextArea:focus { border: round yellow; }
@@ -242,9 +273,7 @@ class PyEditor(App):
                     yield Button("◆", id="nav-project", tooltip="起動時のプロジェクトへ")
                 yield DirectoryTree(str(self.root), id="explorer")
             with Vertical(id="workspace"):
-                with Horizontal(id="tab-row"):
-                    yield Tabs(id="editor-tabs")
-                    yield Button("×", id="menu-close-tab", tooltip="現在のタブを閉じる")
+                yield FileTabBar(id="tab-strip")
                 from textual.widgets import ContentSwitcher
                 yield ContentSwitcher(id="documents", initial="doc-1")
                 yield TerminalPane(self.root, self.config.shell, self.config.interpreter, id="terminal")
@@ -263,8 +292,8 @@ class PyEditor(App):
         for filename in self.initial_files:
             self.open_path(Path(filename))
 
-    def _tabs(self) -> Tabs:
-        return self.query_one("#editor-tabs", Tabs)
+    def _tabs(self) -> FileTabBar:
+        return self.query_one("#tab-strip", FileTabBar)
 
     def _switcher(self):
         from textual.widgets import ContentSwitcher
@@ -287,15 +316,10 @@ class PyEditor(App):
         editor.indent_width = max(1, self.config.tab_size)
         editor.indent_type = "spaces" if self.config.insert_spaces else "tabs"
         self._switcher().mount(editor)
-        self._tabs().add_tab(Tab(label, id=doc_id))
-        self._tabs().active = doc_id
+        self._tabs().add_file(doc_id, label)
         self._switcher().current = doc_id
         editor.focus()
         return doc_id
-
-    @on(Tabs.TabActivated)
-    def tab_activated(self, event: Tabs.TabActivated) -> None:
-        self._switcher().current = event.tab.id
 
     @on(TextArea.Changed)
     def text_changed(self, event: TextArea.Changed) -> None:
@@ -307,7 +331,7 @@ class PyEditor(App):
         if event.text_area.text != original:
             label += " *"
         try:
-            self._tabs().get_tab(doc_id).label = label
+            self._tabs().set_label(doc_id, label)
         except Exception:
             pass
         if doc_id == self._active_id():
@@ -360,7 +384,7 @@ class PyEditor(App):
         path = path.resolve()
         for doc_id, (existing, _) in self.documents.items():
             if existing and existing.resolve() == path:
-                self._tabs().active = doc_id
+                self._tabs().set_active(doc_id)
                 self._switcher().current = doc_id
                 return
         try:
@@ -427,7 +451,7 @@ class PyEditor(App):
         if editor.text != content:
             editor.load_text(content)
         self.documents[doc_id] = (path, content)
-        self._tabs().get_tab(doc_id).label = path.name
+        self._tabs().set_label(doc_id, path.name)
         self.notify(f"保存しました: {path}")
         return True
 
@@ -501,14 +525,12 @@ class PyEditor(App):
         self._cycle_tab(-1)
 
     def _cycle_tab(self, delta: int) -> None:
-        tabs = self._tabs().tabs
-        if not tabs:
+        ids = self._tabs().file_ids
+        if not ids:
             return
-        ids = [tab.id for tab in tabs if tab.id]
         index = ids.index(self._active_id()) if self._active_id() in ids else 0
         target = ids[(index + delta) % len(ids)]
-        tabs_widget = self._tabs()
-        tabs_widget.active = target
+        self._tabs().set_active(target)
         self._switcher().current = target
 
     def action_close_tab(self) -> None:
@@ -543,7 +565,7 @@ class PyEditor(App):
         if len(self.documents) <= 1:
             self.action_new_file()
         self._switcher().remove_children([self._editor(doc_id)])
-        self._tabs().remove_tab(doc_id)
+        self._tabs().remove_file(doc_id)
         self.documents.pop(doc_id, None)
 
     @on(DirectoryTree.FileSelected)
@@ -623,7 +645,15 @@ class PyEditor(App):
     def toolbar_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "menu-save":
             self.action_save()
-        elif event.button.id == "menu-close-tab":
+        elif event.button.id and event.button.id.startswith("open-doc-"):
+            doc_id = event.button.id.removeprefix("open-")
+            self._tabs().set_active(doc_id)
+            self._switcher().current = doc_id
+            self._editor(doc_id).focus()
+        elif event.button.id and event.button.id.startswith("close-doc-"):
+            doc_id = event.button.id.removeprefix("close-")
+            self._tabs().set_active(doc_id)
+            self._switcher().current = doc_id
             self.action_close_tab()
         elif event.button.id == "menu-run":
             self.action_run_file()
