@@ -276,8 +276,7 @@ class ExplorerContextMenu(ModalScreen[str | None]):
         "コピー",
         "切り取り",
         "貼り付け",
-        "ファイルの追加",
-        "フォルダの追加",
+        "作成",
     ]
 
     def __init__(self, x: int, y: int) -> None:
@@ -1056,10 +1055,8 @@ class PyEditor(App):
             self.notify(f"{choice}しました: {path.name}")
         elif choice == "貼り付け":
             self._paste_explorer_path(path)
-        elif choice == "ファイルの追加":
-            self._create_explorer_entry(path, is_directory=False)
-        elif choice == "フォルダの追加":
-            self._create_explorer_entry(path, is_directory=True)
+        elif choice == "作成":
+            self._create_explorer_entry(path)
 
     def _delete_explorer_path(self, path: Path) -> None:
         try:
@@ -1085,14 +1082,21 @@ class PyEditor(App):
         self._refresh_explorer()
         self.notify(f"名前を変更しました: {destination.name}")
 
-    def _create_explorer_entry(self, selected: Path, *, is_directory: bool) -> None:
+    def _create_explorer_entry(self, selected: Path) -> None:
         parent = selected if selected.is_dir() else selected.parent
-        default = "新しいフォルダ" if is_directory else "untitled.py"
-        title = "フォルダの追加" if is_directory else "ファイルの追加"
         self.push_screen(
-            PathDialog(title, default),
-            lambda name: self._create_explorer_path(parent, name, is_directory),
+            PathDialog("作成（xxx=ファイル、/xxx=フォルダ）", "untitled.py"),
+            lambda name: self._create_explorer_entry_result(parent, name),
         )
+
+    def _create_explorer_entry_result(self, parent: Path, value: str | None) -> None:
+        if value is None:
+            return
+        name = value.strip()
+        is_directory = name.startswith("/")
+        if is_directory:
+            name = name[1:]
+        self._create_explorer_path(parent, name, is_directory)
 
     def _create_explorer_path(
         self, parent: Path, name: str | None, is_directory: bool
