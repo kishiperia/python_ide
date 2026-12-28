@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, HorizontalScroll, Vertical
-from textual.events import Key
+from textual.events import Key, MouseDown
 from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
@@ -184,6 +185,60 @@ class PyEditorTextArea(TextArea):
         return False
 
 
+class ExplorerContextMenu(ModalScreen[str | None]):
+    ACTIONS = [
+        "削除",
+        "変更",
+        "コピー",
+        "切り取り",
+        "貼り付け",
+        "ファイルの追加",
+        "フォルダの追加",
+    ]
+
+    def __init__(self, x: int, y: int) -> None:
+        super().__init__()
+        self.menu_x = x
+        self.menu_y = y
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="explorer-context-menu"):
+            yield OptionList(*self.ACTIONS, id="explorer-context-options")
+
+    def on_mount(self) -> None:
+        menu = self.query_one("#explorer-context-menu", Vertical)
+        menu.styles.offset = (
+            max(0, min(self.menu_x, self.size.width - 22)),
+            max(0, min(self.menu_y, self.size.height - len(self.ACTIONS) - 2)),
+        )
+        self.query_one("#explorer-context-options", OptionList).focus()
+
+    @on(OptionList.OptionSelected)
+    def selected(self, event: OptionList.OptionSelected) -> None:
+        if 0 <= event.option_index < len(self.ACTIONS):
+            self.dismiss(self.ACTIONS[event.option_index])
+
+
+class ConfirmDeleteDialog(ModalScreen[bool]):
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = path
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="path-dialog"):
+            yield Label(f"「{self.path.name}」を削除しますか？")
+            with Horizontal():
+                yield Button("削除", variant="error", id="delete-confirm")
+                yield Button("キャンセル", id="delete-cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#delete-cancel", Button).focus()
+
+    @on(Button.Pressed)
+    def button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "delete-confirm")
+
+
 class PathDialog(ModalScreen[str | None]):
     """Small path prompt used by open, create, and save-as commands."""
 
@@ -256,6 +311,22 @@ class ProjectDirectoryTree(DirectoryTree):
         self.focus()
         self.app.refresh(layout=True)
 
+    def on_mouse_down(self, event: MouseDown) -> None:
+        if event.button != 3:
+            return
+        offset = event.get_content_offset(self)
+        if offset is None:
+            return
+        line = offset.y + self.scroll_offset.y
+        node = self.get_node_at_line(line)
+        if node is None or node.data is None:
+            return
+        self.cursor_line = line
+        event.stop()
+        self.app.show_explorer_context_menu(
+            node.data.path, event.screen_x, event.screen_y
+        )
+
 
 class PyEditor(App):
     """Linux TUI Python editor."""
@@ -295,6 +366,9 @@ class PyEditor(App):
     #path-dialog Input { margin: 1 0; }
     #path-dialog Horizontal { height: 3; align-horizontal: right; }
     #path-dialog Horizontal Button { height: 3; min-height: 3; }
+    ExplorerContextMenu { background: transparent; }
+    #explorer-context-menu { position: absolute; width: 22; height: auto; border: round white; background: #111111; }
+    #explorer-context-menu OptionList { height: auto; max-height: 10; border: none; background: #111111; }
     """
 
     BINDINGS = [
@@ -324,6 +398,9 @@ class PyEditor(App):
         self.initial_files = files or []
         self.documents: dict[str, tuple[Path | None, str]] = {}
         self.next_document = 1
+        self._explorer_target: Path | None = None
+        self._file_clipboard: Path | None = None
+        self._file_clipboard_cut = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -714,6 +791,149 @@ class PyEditor(App):
     @on(DirectoryTree.FileSelected)
     def file_selected(self, event: DirectoryTree.FileSelected) -> None:
         self.open_path(event.path)
+
+    def show_explorer_context_menu(self, path: Path, x: int, y: int) -> None:
+        self._explorer_target = path
+        self.push_screen(ExplorerContextMenu(x, y), self._explorer_context_choice)
+
+    def _explorer_context_choice(self, choice: str | None) -> None:
+        path = self._explorer_target
+        if not choice or path is None:
+            return
+        if choice == "削除":
+            protected = {self.root, self.project_root, Path.home(), Path(path.anchor)}
+            if path in protected:
+                self.notify("表示中のルート、プロジェクト、ホームは削除できません。", severity="warning")
+                return
+            self.push_screen(
+                ConfirmDeleteDialog(path),
+                lambda confirmed: self._delete_explorer_path(path) if confirmed else None,
+            )
+        elif choice == "変更":
+            self.push_screen(
+                PathDialog("名前を変更", path.name),
+                lambda name: self._rename_explorer_path(path, name),
+            )
+        elif choice in {"コピー", "切り取り"}:
+            self._file_clipboard = path
+            self._file_clipboard_cut = choice == "切り取り"
+            self.notify(f"{choice}しました: {path.name}")
+        elif choice == "貼り付け":
+            self._paste_explorer_path(path)
+        elif choice == "ファイルの追加":
+            self._create_explorer_entry(path, is_directory=False)
+        elif choice == "フォルダの追加":
+            self._create_explorer_entry(path, is_directory=True)
+
+    def _delete_explorer_path(self, path: Path) -> None:
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+        except OSError as exc:
+            self.notify(f"削除できません: {exc}", severity="error", timeout=8)
+            return
+        self._refresh_explorer()
+        self.notify(f"削除しました: {path.name}")
+
+    def _rename_explorer_path(self, path: Path, name: str | None) -> None:
+        if not name or name in {".", ".."} or Path(name).name != name:
+            return
+        try:
+            destination = path.with_name(name)
+            path.rename(destination)
+        except OSError as exc:
+            self.notify(f"名前を変更できません: {exc}", severity="error", timeout=8)
+            return
+        self._refresh_explorer()
+        self.notify(f"名前を変更しました: {destination.name}")
+
+    def _create_explorer_entry(self, selected: Path, *, is_directory: bool) -> None:
+        parent = selected if selected.is_dir() else selected.parent
+        default = "新しいフォルダ" if is_directory else "untitled.py"
+        title = "フォルダの追加" if is_directory else "ファイルの追加"
+        self.push_screen(
+            PathDialog(title, default),
+            lambda name: self._create_explorer_path(parent, name, is_directory),
+        )
+
+    def _create_explorer_path(
+        self, parent: Path, name: str | None, is_directory: bool
+    ) -> None:
+        if not name or name in {".", ".."} or Path(name).name != name:
+            return
+        destination = parent / name
+        try:
+            if is_directory:
+                destination.mkdir()
+            else:
+                destination.touch(exist_ok=False)
+        except OSError as exc:
+            self.notify(f"作成できません: {exc}", severity="error", timeout=8)
+            return
+        self._refresh_explorer()
+        if not is_directory:
+            self.open_path(destination)
+        self.notify(f"作成しました: {destination.name}")
+
+    def _paste_explorer_path(self, selected: Path) -> None:
+        source = self._file_clipboard
+        if source is None or not source.exists():
+            self.notify("コピーまたは切り取りした項目がありません。", severity="warning")
+            return
+        destination_dir = selected if selected.is_dir() else selected.parent
+        if source.is_dir() and (destination_dir == source or source in destination_dir.parents):
+            self.notify("フォルダ自身の中には貼り付けできません。", severity="warning")
+            return
+        destination = destination_dir / source.name
+        if not self._file_clipboard_cut:
+            destination = self._copy_destination(destination)
+        elif destination == source:
+            self.notify("同じ場所です。", severity="information")
+            return
+        elif destination.exists():
+            self.notify("貼り付け先に同じ名前の項目があります。", severity="error")
+            return
+        try:
+            if self._file_clipboard_cut:
+                shutil.move(str(source), str(destination))
+                self._file_clipboard = None
+                self._file_clipboard_cut = False
+            elif source.is_dir():
+                shutil.copytree(source, destination)
+            else:
+                shutil.copy2(source, destination)
+        except OSError as exc:
+            self.notify(f"貼り付けできません: {exc}", severity="error", timeout=8)
+            return
+        self._refresh_explorer()
+        self.notify(f"貼り付けました: {destination.name}")
+
+    @staticmethod
+    def _copy_destination(destination: Path) -> Path:
+        if not destination.exists():
+            return destination
+        if destination.is_dir():
+            stem, suffix = destination.name, ""
+        else:
+            stem, suffix = destination.stem, destination.suffix
+        index = 1
+        while True:
+            marker = " (copy)" if index == 1 else f" (copy {index})"
+            candidate = destination.with_name(f"{stem}{marker}{suffix}")
+            if not candidate.exists():
+                return candidate
+            index += 1
+
+    def _refresh_explorer(self) -> None:
+        self.run_worker(self._reload_explorer(), group="explorer-refresh", exclusive=True)
+
+    async def _reload_explorer(self) -> None:
+        tree = self.query_one("#explorer", ProjectDirectoryTree)
+        await tree.reload()
+        tree.refresh(layout=True)
+        self.refresh(layout=True)
 
     def action_find_text(self) -> None:
         self.push_screen(PathDialog("検索する文字列"), self._find_result)
